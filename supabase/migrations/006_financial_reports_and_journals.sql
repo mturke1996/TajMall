@@ -4,6 +4,43 @@
 -- ============================================================
 
 -- ──────────────────────────────────────────────────────────────
+-- 0. REPLAY GUARD (added 2026-12)
+-- The views and SQL functions below read journal_entries / journal_lines, which 007 creates. On the live
+-- database the tables already existed when this file ran; on a fresh database (local replica, new Supabase
+-- branch) this file failed as a whole. The type and the two tables are created here exactly as 007 creates
+-- them (IF NOT EXISTS, same columns), so 007 then finds them and goes on with its indexes, trigger and RLS.
+-- No effect on a database that already has them.
+-- ──────────────────────────────────────────────────────────────
+DO $$ BEGIN
+  CREATE TYPE journal_status AS ENUM ('DRAFT', 'POSTED', 'REVERSED');
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
+CREATE TABLE IF NOT EXISTS public.journal_entries (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  number        bigserial UNIQUE,
+  reference     text,
+  status        journal_status NOT NULL DEFAULT 'DRAFT',
+  entry_date    date NOT NULL DEFAULT CURRENT_DATE,
+  description   text,
+  notes         text,
+  posted_at     timestamptz,
+  reversed_at   timestamptz,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.journal_lines (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  journal_id    uuid NOT NULL REFERENCES public.journal_entries(id) ON DELETE CASCADE,
+  category_id   uuid NOT NULL REFERENCES public.categories(id) ON DELETE RESTRICT,
+  debit         numeric(18,3) NOT NULL DEFAULT 0,
+  credit        numeric(18,3) NOT NULL DEFAULT 0,
+  description   text,
+  sort_order    int NOT NULL DEFAULT 0,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+
+-- ──────────────────────────────────────────────────────────────
 -- 1. JOURNAL ENTRY VIEWS
 -- ──────────────────────────────────────────────────────────────
 

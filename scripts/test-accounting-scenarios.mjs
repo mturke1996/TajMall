@@ -600,8 +600,10 @@ await viewerWrite('تعديل قيمة عقد إيجار', `UPDATE lease_contrac
   const contact = await attempt(() => createContact({ kind: 'CUSTOMER', name: 'عميل أمين الخزينة' }));
   check('regression', 'أمين الخزينة يضيف جهة تعامل', contact.ok && contact.value, contact.error ?? '');
   await actAs(db, 'authenticated', OWNER);
-  const exempt = await attempt(() => val(`SELECT set_tenant_rent_exempt_months($1, $2::text[], true)`, [T4, pgArray(['2026-12'])]));
-  check('regression', 'المالك يعفي شهراً', exempt.ok, exempt.error ?? '');
+  // an UNPAID month: the month collected just above holds a payment, and exempting a paid month is refused (088)
+  const nextMonth = await val(`SELECT to_char(CURRENT_DATE + interval '1 month', 'YYYY-MM')`);
+  const exempt = await attempt(() => val(`SELECT set_tenant_rent_exempt_months($1, $2::text[], true)`, [T4, pgArray([nextMonth])]));
+  check('regression', 'المالك يعفي شهراً غير مسدد', exempt.ok, exempt.error ?? '');
   const notif = await attempt(() => val(`SELECT sync_overdue_charge_notifications()`));
   check('regression', 'المالك يحدّث إشعارات المتأخرات', notif.ok, notif.error ?? '');
 }
