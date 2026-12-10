@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import Link from 'next/link';
 import type { ColumnDef } from '@tanstack/react-table';
-import { ChartColumn, History, Pencil, Wallet } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -160,8 +160,6 @@ export function PayrollTab({
           className="lg:col-span-2"
           title="صافي الراتب والمصروف"
           description="آخر 12 شهراً من الكشوف المُرحَّلة"
-          icon={ChartColumn}
-          accent="teal"
           status={parts.lines.loading ? 'loading' : failed ? 'error' : 'ready'}
           errorText="تعذّر تحميل كشوف الرواتب. أعد المحاولة."
           onRetry={parts.lines.retry}
@@ -194,8 +192,6 @@ export function PayrollTab({
         <SectionCard
           title="الراتب الحالي"
           description={inForce ? `يسري من ${formatMonthKeyAr(monthKeyOf(inForce.effective_from))}` : undefined}
-          icon={Wallet}
-          accent="teal"
           status={parts.structures.loading ? 'loading' : parts.structures.error ? 'error' : 'ready'}
           errorText="تعذّر تحميل الراتب. أعد المحاولة."
           onRetry={parts.structures.retry}
@@ -280,7 +276,7 @@ export function PayrollTab({
       </section>
 
       {history.length > 0 && (
-        <SectionCard title="تغييرات الراتب" description="كل تعديل يبقى محفوظاً" icon={History} accent="blue" flush>
+        <SectionCard title="تغييرات الراتب" description="كل تعديل يبقى محفوظاً" flush>
           <ol className="divide-y divide-border">
             {history.map((s, i) => {
               const before = history[i + 1];

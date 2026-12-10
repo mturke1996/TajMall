@@ -1,8 +1,7 @@
-import { useId, type ElementType, type ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ChevronLeft } from 'lucide-react';
 import { Card } from '@/components/ui/card';
-import { IconTile, type Accent } from '@/components/dashboard/dashboard-ui';
 import { EmptyBlock, ErrorBlock, LoadingBlock } from '@/components/people/states';
 import { cn } from '@/lib/utils';
 
@@ -10,13 +9,11 @@ export type SectionStatus = 'ready' | 'loading' | 'error' | 'empty';
 
 /**
  * A titled panel: heading, one optional line under it, an optional link or action at the far end, then the
- * body. Pass `status` to show the loading, error (with retry) or empty state in place of the body.
+ * body. No icon beside the heading: the title says what the panel is. Pass `status` to show the loading, error (with retry) or empty state in place of the body.
  */
 export function SectionCard({
   title,
   description,
-  icon,
-  accent = 'blue',
   link,
   actions,
   status = 'ready',
@@ -32,8 +29,6 @@ export function SectionCard({
 }: {
   title: string;
   description?: ReactNode;
-  icon?: ElementType;
-  accent?: Accent;
   link?: { href: string; label: string };
   actions?: ReactNode;
   status?: SectionStatus;
@@ -53,14 +48,11 @@ export function SectionCard({
   return (
     <Card id={id} role="region" aria-labelledby={headingId} aria-busy={status === 'loading'} className={cn('flex min-w-0 flex-col overflow-hidden', className)}>
       <header className="flex items-center justify-between gap-3 px-4 pb-3 pt-4 sm:px-5">
-        <div className="flex min-w-0 items-center gap-3">
-          {icon && <IconTile icon={icon} accent={accent} className="h-9 w-9 rounded-lg" />}
-          <div className="min-w-0">
+        <div className="min-w-0">
             <h2 id={headingId} className="text-[15px] font-semibold leading-snug text-foreground">
               {title}
             </h2>
             {description && <p className="text-[12px] leading-snug text-ink-mute">{description}</p>}
-          </div>
         </div>
         {actions}
         {link && (

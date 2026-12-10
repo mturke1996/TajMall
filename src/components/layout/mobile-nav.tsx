@@ -38,7 +38,7 @@ export function MobileNav({
           className="flex h-16 shrink-0 items-center gap-3 border-b border-border px-4"
           style={{ paddingTop: "env(safe-area-inset-top)" }}
         >
-          <Logo size="md" showTagline />
+          <Logo size="md" />
           <DialogTitle className="sr-only">التنقل الرئيسي</DialogTitle>
         </div>
 

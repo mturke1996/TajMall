@@ -174,7 +174,7 @@ export function PeoplePreview() {
         </Block>
 
         <Block title="أشهر الإيجار" note="مؤجر دفع له في يوليو وأغسطس، المنظومة بدأت في يونيو، بلا إيجار شهري مسجّل">
-          <SectionCard title="إيجار 2026" description="الحالة شهراً بشهر" icon={CalendarCheck} accent="violet">
+          <SectionCard title="إيجار 2026" description="الحالة شهراً بشهر">
             <MonthGrid
               months={year.months}
               columns={6}
@@ -191,10 +191,10 @@ export function PeoplePreview() {
             {picked && <p className="mt-3 text-[12.5px] text-ink-mute">اخترت: {picked}</p>}
           </SectionCard>
           <div className="grid gap-4 lg:grid-cols-2">
-            <SectionCard title="آخر 12 شهراً" description="عبر نهاية السنة، 4 أعمدة" icon={CalendarCheck} accent="violet">
+            <SectionCard title="آخر 12 شهراً" description="عبر نهاية السنة، 4 أعمدة">
               <MonthGrid months={last12.months} columns={4} legend />
             </SectionCard>
-            <SectionCard title="ثلاثة أعمدة" description="قيد التحميل ثم خطأ" icon={CalendarCheck} accent="violet">
+            <SectionCard title="ثلاثة أعمدة" description="قيد التحميل ثم خطأ">
               <div className="space-y-4">
                 <MonthGrid months={[]} loading columns={3} />
                 <MonthGrid months={[]} error onRetry={() => undefined} />
@@ -205,7 +205,7 @@ export function PeoplePreview() {
 
         <Block title="الرسوم" note="شريط مصغّر، أعمدة شهرية، حلقة التوزيع">
           <div className="grid gap-4 lg:grid-cols-3">
-            <SectionCard title="المدفوع شهرياً" description="آخر 12 شهراً" icon={ArrowUpFromLine} accent="red" className="lg:col-span-2">
+            <SectionCard title="المدفوع شهرياً" description="آخر 12 شهراً" className="lg:col-span-2">
               <MiniBars className="mb-4 max-w-xs" accent="red" title="المدفوع آخر 12 شهراً" points={out.series.map((p) => ({ label: p.monthKey, value: p.amount }))} />
               <MonthlyBarChart
                 title="المدفوع شهرياً"
@@ -214,12 +214,12 @@ export function PeoplePreview() {
                 summary={<p className="mt-3 text-[13px] text-ink-mute">الإجمالي {formatMoney(out.total, 'LYD')}</p>}
               />
             </SectionCard>
-            <SectionCard title="التوزيع حسب البند" description="حصة كل بند" icon={Receipt} accent="red">
+            <SectionCard title="التوزيع حسب البند" description="حصة كل بند">
               <DonutBreakdown slices={slices} centerLabel="المدفوع" />
             </SectionCard>
           </div>
           <div className="grid gap-4 lg:grid-cols-3">
-            <SectionCard title="إيرادات ومصروفات" description="سلسلتان" icon={Wallet} accent="teal" className="lg:col-span-2">
+            <SectionCard title="إيرادات ومصروفات" description="سلسلتان" className="lg:col-span-2">
               <MonthlyBarChart
                 title="إيرادات ومصروفات"
                 data={twoSeries}
@@ -230,13 +230,13 @@ export function PeoplePreview() {
               />
             </SectionCard>
             <div className="space-y-4">
-              <SectionCard title="فارغ" icon={Wallet} accent="blue">
+              <SectionCard title="فارغ">
                 <MonthlyBarChart title="فارغ" data={chart.map((r) => ({ ...r, مدفوع: 0 }))} series={[{ key: 'مدفوع', label: 'مدفوع', accent: 'red' }]} />
               </SectionCard>
-              <SectionCard title="خطأ" icon={Wallet} accent="blue">
+              <SectionCard title="خطأ">
                 <MonthlyBarChart title="خطأ" data={[]} series={[]} error onRetry={() => undefined} />
               </SectionCard>
-              <SectionCard title="تحميل" icon={Wallet} accent="blue">
+              <SectionCard title="تحميل">
                 <DonutBreakdown slices={[]} centerLabel="المدفوع" loading />
               </SectionCard>
             </div>
@@ -254,7 +254,7 @@ export function PeoplePreview() {
               </Callout>
               <Callout tone="danger" title="تعذّر تحميل الدفعات" action={<Button variant="outline">إعادة المحاولة</Button>} />
             </div>
-            <SectionCard title="بداية المتابعة" description="الأشهر السابقة لها تُعدّ مسدّدة قبل المنظومة" icon={CalendarCheck} accent="violet">
+            <SectionCard title="بداية المتابعة" description="الأشهر السابقة لها تُعدّ مسدّدة قبل المنظومة">
               <MonthField label="أول شهر تتابعه المنظومة" value={since} onChange={setSince} hint={since ? `القيمة المحفوظة: ${since}` : 'لا شهر محدّد: تُؤخذ من أول دفعة.'} />
             </SectionCard>
           </div>
@@ -262,7 +262,7 @@ export function PeoplePreview() {
 
         <Block title="بيانات الملف">
           <div className="grid gap-4 lg:grid-cols-2">
-            <SectionCard title="بيانات التعريف" icon={Receipt} accent="blue">
+            <SectionCard title="بيانات التعريف">
               <InfoList
                 items={[
                   { label: 'الاسم بالإنجليزية', value: 'Al Ofoq Real Estate', ltr: true },
@@ -274,13 +274,13 @@ export function PeoplePreview() {
                 ]}
               />
             </SectionCard>
-            <SectionCard title="لوحة بلا بيانات" description="الحالات الأربع" icon={Receipt} accent="amber" status="empty" emptyText="لا توجد دفعات مسجّلة بعد." emptyAction={<Button variant="outline" className="min-h-11 sm:min-h-9">سجّل دفعة</Button>}>
+            <SectionCard title="لوحة بلا بيانات" description="الحالات الأربع" status="empty" emptyText="لا توجد دفعات مسجّلة بعد." emptyAction={<Button variant="outline" className="min-h-11 sm:min-h-9">سجّل دفعة</Button>}>
               <span />
             </SectionCard>
-            <SectionCard title="خطأ في التحميل" icon={Receipt} accent="red" status="error" onRetry={() => undefined}>
+            <SectionCard title="خطأ في التحميل" status="error" onRetry={() => undefined}>
               <span />
             </SectionCard>
-            <SectionCard title="قيد التحميل" icon={Receipt} accent="blue" status="loading" skeletonRows={4}>
+            <SectionCard title="قيد التحميل" status="loading" skeletonRows={4}>
               <span />
             </SectionCard>
           </div>
