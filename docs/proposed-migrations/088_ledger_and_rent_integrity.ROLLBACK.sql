@@ -29,6 +29,20 @@ BEGIN
   END LOOP;
 END $m088rb$;
 
+-- 1b. Views, before libya_today() goes (monthly_summary reads it after 088).
+DO $m088rb$
+DECLARE
+  r record;
+BEGIN
+  FOR r IN SELECT object, detail FROM migration_backup.m088_state WHERE kind = 'view' LOOP
+    EXECUTE format('CREATE OR REPLACE VIEW %s%s AS %s', r.object,
+      CASE WHEN jsonb_typeof(r.detail->'options') = 'array' AND jsonb_array_length(r.detail->'options') > 0
+           THEN ' WITH (' || (SELECT string_agg(o, ', ') FROM jsonb_array_elements_text(r.detail->'options') o) || ')'
+           ELSE '' END,
+      r.detail->>'definition');
+  END LOOP;
+END $m088rb$;
+
 DROP FUNCTION IF EXISTS public.move_rent_links_to_journal(uuid, uuid, numeric);
 DROP FUNCTION IF EXISTS public.trim_transaction_allocations(uuid, numeric);
 DROP FUNCTION IF EXISTS public.year_close_lines(integer);

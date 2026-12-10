@@ -15,6 +15,8 @@
 --      total_paid from journal links only: the allocation was wiped (charge back to UNPAID, allocation row left behind).
 --   6. close_fiscal_year closed ACTIVE accounts only but put ALL accounts in retained earnings (unbalanced → refused);
 --      a revenue account with a net debit or an expense with a net credit produced negative, rejected amounts.
+--   7. record_rent_payment accepted more than the selected months owe: the surplus sat on no month and no tenant credit
+--      (the payment dialog refuses it; the database now does too, so an API call cannot bypass it).
 --   8. No lock in record_rent_payment / set_tenant_rent_month_status (a double click collected a month twice) nor in
 --      record_cashbox_transfer (two transfers spent the same balance); transfers between boxes of different currencies
 --      were booked 1 = 1; generate_cash_transfer_reference was COUNT(*)+1 (the same TR- number after a delete).
@@ -28,6 +30,9 @@
 --      move into APPROVED); a NULL cashbox credited cash without a box.
 --  15. get_tenant_ar_aging(p_as_of) counted charges due after p_as_of.
 --  17. "Today" defaults were CURRENT_DATE, i.e. the UTC day (yesterday in Tripoli between 00:00 and 02:00).
+--  18. monthly_summary (the dashboard's monthly chart) counted POSTED transactions only, while the dashboard totals and
+--      every report count POSTED and RECONCILED (bank reconciliation stamps reconciled_at today, but a RECONCILED row
+--      would have dropped out of the chart alone); its year started on the UTC date.
 --  Advisor (production): seven 083 leave helpers without search_path; unindexed foreign keys; auth.uid() evaluated per
 --      row in the draft and profile policies; duplicate permissive SELECT/UPDATE policies.
 --
@@ -1145,6 +1150,7 @@ DECLARE
   v_method public.payment_method;
   v_method_raw text;
   v_journal_id uuid;
+  v_linked numeric;
 BEGIN
   IF auth.role() IS DISTINCT FROM 'service_role' AND NOT public.auth_role_may_write() THEN
     RAISE EXCEPTION 'غير مصرح: هذه العملية تتطلب صلاحية كتابة.' USING ERRCODE = '42501';
@@ -1235,6 +1241,17 @@ BEGIN
     v_journal_id,
     amount
   );
+
+  -- 088: the whole amount must land on the selected months; a surplus would belong to no month and no tenant credit.
+  -- Raising here rolls back the transaction, its journal and the links written above.
+  SELECT COALESCE(sum(l.amount), 0) INTO v_linked
+  FROM public.tenant_rent_journal_links l
+  WHERE l.journal_entry_id = v_journal_id;
+  IF v_linked + 0.0005 < amount THEN
+    RAISE EXCEPTION 'المبلغ % د.ل أكبر من المستحق على الأشهر المحددة (% د.ل) — أضف الأشهر التالية أو خفّض المبلغ',
+      trim_scale(round(amount, 3)), trim_scale(round(v_linked, 3))
+      USING ERRCODE = '22023';
+  END IF;
 
   RETURN jsonb_build_object(
     'transaction_id', new_tx_id,
@@ -2450,6 +2467,35 @@ BEGIN
 END;
 $function$;
 
+-- ── 13b. The dashboard's monthly chart counts what the reports count (item 18) ─
+-- Same columns and grants. security_invoker is restated because CREATE OR REPLACE VIEW replaces the view's options
+-- (without it the view would read transactions with its owner's rights, past RLS). The year starts on Tripoli's date.
+DO $m088$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM migration_backup.m088_state WHERE kind = 'view' AND object = 'public.monthly_summary') THEN
+    INSERT INTO migration_backup.m088_state (kind, object, detail)
+    SELECT 'view', 'public.monthly_summary',
+           jsonb_build_object('definition', pg_get_viewdef(c.oid), 'options', to_jsonb(c.reloptions))
+    FROM pg_class c WHERE c.oid = 'public.monthly_summary'::regclass;
+  END IF;
+END $m088$;
+
+CREATE OR REPLACE VIEW public.monthly_summary WITH (security_invoker = true) AS
+SELECT
+  DATE_TRUNC('month', tx_date) as month,
+  TO_CHAR(DATE_TRUNC('month', tx_date), 'YYYY-MM') as month_label,
+  COUNT(*) FILTER (WHERE kind = 'REVENUE') as revenue_count,
+  COUNT(*) FILTER (WHERE kind = 'EXPENSE') as expense_count,
+  COALESCE(SUM(amount) FILTER (WHERE kind = 'REVENUE'), 0) as revenue_total,
+  COALESCE(SUM(amount) FILTER (WHERE kind = 'EXPENSE'), 0) as expense_total,
+  COALESCE(SUM(amount) FILTER (WHERE kind = 'REVENUE'), 0) -
+  COALESCE(SUM(amount) FILTER (WHERE kind = 'EXPENSE'), 0) as net_profit
+FROM public.transactions
+WHERE status IN ('POSTED', 'RECONCILED')
+  AND tx_date >= DATE_TRUNC('year', public.libya_today())
+GROUP BY DATE_TRUNC('month', tx_date)
+ORDER BY month DESC;
+
 -- ── 14. Database advisor findings that are safe to fix here ─────────────────
 -- 14a. Seven leave helpers from 083 run without a fixed search_path (function_search_path_mutable). Pinned only when
 --      unset; the previous setting is kept for the rollback.
@@ -2589,6 +2635,16 @@ BEGIN
   END IF;
   IF (SELECT count(*) FROM migration_backup.m088_functions) < 17 THEN
     RAISE EXCEPTION '088 check: the rollback copy holds % of 17 function definitions', (SELECT count(*) FROM migration_backup.m088_functions);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_class WHERE oid = 'public.monthly_summary'::regclass
+                 AND reloptions @> ARRAY['security_invoker=true']) THEN
+    RAISE EXCEPTION '088 check: monthly_summary lost security_invoker';
+  END IF;
+  IF has_table_privilege('anon', 'public.monthly_summary', 'SELECT') THEN
+    RAISE EXCEPTION '088 check: anon can read monthly_summary';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM migration_backup.m088_state WHERE kind = 'view' AND object = 'public.monthly_summary') THEN
+    RAISE EXCEPTION '088 check: the rollback copy of monthly_summary is missing';
   END IF;
 END $m088$;
 

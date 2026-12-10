@@ -82,6 +82,8 @@ async function snapshot(db) {
     indexes: await q(`SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'public' ORDER BY 1`),
     tables: await q(`SELECT relname, relkind, reloptions::text AS opts, relacl::text AS acl FROM pg_class
                      WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'v', 'm') ORDER BY 1`),
+    views: await q(`SELECT relname, md5(pg_get_viewdef(oid)) AS def FROM pg_class
+                    WHERE relnamespace = 'public'::regnamespace AND relkind IN ('v', 'm') ORDER BY 1`),
   };
 }
 const diff = (a, b) => {
@@ -147,6 +149,20 @@ check('apply', 'VERIFY runs the same checks before and after', fixedRows.length 
   const txDate = (await db.query(`SELECT tx_date::text AS d FROM transactions WHERE contact_id = $1 ORDER BY created_at DESC LIMIT 1`, [tenant])).rows[0]?.d;
   check('api', 'the payment is dated Libya\'s today', txDate === (await db.query(`SELECT public.libya_today()::text AS d`)).rows[0].d, txDate);
 
+  // 7: a payment larger than the selected months owe is refused and leaves nothing behind; the exact amount still passes
+  const nextMonth = (await db.query(`SELECT to_char(public.libya_today() + interval '1 month', 'YYYY-MM') AS m`)).rows[0].m;
+  const txCount = async () => (await db.query(`SELECT count(*)::int AS n FROM transactions WHERE contact_id = $1`, [tenant])).rows[0].n;
+  const txBefore = await txCount();
+  await as('authenticated', CASHIER);
+  const over = await attempt(() => db.query(`SELECT record_rent_payment($1, 900, cashbox_id => $2, rent_months => $3::text[])`, [tenant, cash, `{${nextMonth}}`]));
+  await as('superuser');
+  check('api', 'a payment above what the selected months owe is refused (900 for a 700 month)', !over.ok && /أكبر من المستحق/.test(over.error ?? ''), over.error ?? 'accepted');
+  check('api', 'the refused overpayment leaves no transaction behind', (await txCount()) === txBefore, `${txBefore} -> ${await txCount()}`);
+  await as('authenticated', CASHIER);
+  const exact = await attempt(() => db.query(`SELECT record_rent_payment($1, 700, cashbox_id => $2, rent_months => $3::text[])`, [tenant, cash, `{${nextMonth}}`]));
+  await as('superuser');
+  check('api', 'the exact amount for that month is still accepted', exact.ok, exact.error ?? '');
+
   await as('authenticated', OWNER);
   for (const [label, sql] of [
     ['move_rent_links_to_journal', `SELECT public.move_rent_links_to_journal(gen_random_uuid(), gen_random_uuid(), 1)`],
@@ -183,6 +199,19 @@ check('apply', 'VERIFY runs the same checks before and after', fixedRows.length 
   await as('superuser');
   const policies = (await db.query(`SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'mall_units'`)).rows.map((r) => r.policyname);
   check('api', 'auth_select_policy is dropped next to rbac_select_mall_units', !policies.includes('auth_select_policy') && policies.includes('rbac_select_mall_units'), policies.join(', '));
+  // 18: monthly_summary counts RECONCILED rows like every report does (bank reconciliation itself only stamps reconciled_at)
+  const monthRevenue = async () => Number((await db.query(`SELECT COALESCE(sum(revenue_total), 0) AS t FROM monthly_summary
+    WHERE month_label = to_char(public.libya_today(), 'YYYY-MM')`)).rows[0].t);
+  const chartBefore = await monthRevenue();
+  const lastPay = (await db.query(`SELECT id, amount FROM transactions WHERE contact_id = $1 AND status = 'POSTED' ORDER BY created_at LIMIT 1`, [tenant])).rows[0];
+  const rec = await attempt(async () => {
+    await db.exec(`SET session_replication_role = replica`);
+    try { await db.query(`UPDATE transactions SET status = 'RECONCILED' WHERE id = $1`, [lastPay.id]); }
+    finally { await db.exec(`SET session_replication_role = origin`); }
+  });
+  check('api', 'a RECONCILED transaction stays in the dashboard\'s monthly chart', rec.ok && chartBefore >= Number(lastPay.amount)
+    && Math.abs((await monthRevenue()) - chartBefore) < 0.0005, rec.error ?? `${chartBefore} -> ${await monthRevenue()}`);
+  await db.query(`UPDATE transactions SET status = 'POSTED' WHERE id = $1`, [lastPay.id]).catch(() => {});
   const restrict = await attempt(() => db.query(`DELETE FROM lease_contracts WHERE tenant_id = $1`, [tenant]));
   check('api', 'deleting a lease that has charges is refused (RESTRICT) instead of erasing them', !restrict.ok && /foreign key|violates/.test(restrict.error), restrict.error ?? 'deleted');
 }

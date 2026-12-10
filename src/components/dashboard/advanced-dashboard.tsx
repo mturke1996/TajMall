@@ -52,7 +52,7 @@ const noSubscription = () => () => {};
 const SLICE_ORDER: Accent[] = ['red', 'amber', 'blue', 'violet', 'teal', 'green'];
 const OTHER_SLICE = 'hsl(var(--ink-mute) / 0.4)';
 
-type MonthRow = { month: string; إيرادات: number; مصروفات: number };
+type MonthRow = { month: string; محصّل: number; مدفوع: number };
 
 function MonthTooltip({ active, payload, label }: { active?: boolean; payload?: { payload: MonthRow }[]; label?: string }) {
   if (!active || !payload?.length) return null;
@@ -60,9 +60,9 @@ function MonthTooltip({ active, payload, label }: { active?: boolean; payload?: 
   return (
     <div dir="rtl" className="rounded-lg border border-border bg-card px-3 py-2 text-[12.5px] shadow-lift">
       <p className="mb-1 font-semibold">{label}</p>
-      <p className="tabular-nums text-success-ink">إيرادات {formatMoney(row['إيرادات'], 'LYD')}</p>
-      <p className="tabular-nums text-danger-ink">مصروفات {formatMoney(row['مصروفات'], 'LYD')}</p>
-      <p className="tabular-nums text-ink-mute">الصافي {formatMoney(row['إيرادات'] - row['مصروفات'], 'LYD', { signed: true })}</p>
+      <p className="tabular-nums text-success-ink">محصّل {formatMoney(row['محصّل'], 'LYD')}</p>
+      <p className="tabular-nums text-danger-ink">مدفوع {formatMoney(row['مدفوع'], 'LYD')}</p>
+      <p className="tabular-nums text-ink-mute">صافي النقد {formatMoney(row['محصّل'] - row['مدفوع'], 'LYD', { signed: true })}</p>
     </div>
   );
 }
@@ -284,12 +284,12 @@ export function AdvancedDashboard() {
       [...monthlyData]
         .slice(0, 6)
         .reverse()
-        .map((m) => ({ month: monthLabel(m.month_label), إيرادات: Number(m.revenue_total), مصروفات: Number(m.expense_total) })),
+        .map((m) => ({ month: monthLabel(m.month_label), محصّل: Number(m.revenue_total), مدفوع: Number(m.expense_total) })),
     [monthlyData],
   );
   const sixMonths = useMemo(() => {
-    const revenue = barData.reduce((sum, r) => sum + r['إيرادات'], 0);
-    const expense = barData.reduce((sum, r) => sum + r['مصروفات'], 0);
+    const revenue = barData.reduce((sum, r) => sum + r['محصّل'], 0);
+    const expense = barData.reduce((sum, r) => sum + r['مدفوع'], 0);
     return { revenue, expense, net: revenue - expense };
   }, [barData]);
 
@@ -421,11 +421,11 @@ export function AdvancedDashboard() {
               <div className="mb-3 flex items-center justify-end gap-4 text-[12.5px] text-ink-mute">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-full bg-chart-green" aria-hidden />
-                  إيرادات
+                  محصّل
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-full bg-chart-red" aria-hidden />
-                  مصروفات
+                  مدفوع
                 </span>
               </div>
               {monthlyPending ? (
@@ -438,7 +438,7 @@ export function AdvancedDashboard() {
                 <>
                   <div
                     role="img"
-                    aria-label={`الإيرادات والمصروفات: ${barData.map((r) => `${r.month} إيرادات ${formatMoney(r['إيرادات'], 'LYD')} ومصروفات ${formatMoney(r['مصروفات'], 'LYD')}`).join('، ')}`}
+                    aria-label={`المحصّل والمدفوع: ${barData.map((r) => `${r.month} محصّل ${formatMoney(r['محصّل'], 'LYD')} ومدفوع ${formatMoney(r['مدفوع'], 'LYD')}`).join('، ')}`}
                   >
                     <div aria-hidden dir="ltr">
                       <ResponsiveContainer width="100%" height={230}>
@@ -453,23 +453,23 @@ export function AdvancedDashboard() {
                             tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toFixed(0)} ألف` : String(v))}
                           />
                           <RechartsTooltip content={<MonthTooltip />} itemSorter={keepSeriesOrder} cursor={{ fill: 'hsl(var(--muted))', radius: 6 }} />
-                          <Bar dataKey="إيرادات" fill={ACCENT_VAR.green} radius={[5, 5, 0, 0]} maxBarSize={30} />
-                          <Bar dataKey="مصروفات" fill={ACCENT_VAR.red} radius={[5, 5, 0, 0]} maxBarSize={30} />
+                          <Bar dataKey="محصّل" fill={ACCENT_VAR.green} radius={[5, 5, 0, 0]} maxBarSize={30} />
+                          <Bar dataKey="مدفوع" fill={ACCENT_VAR.red} radius={[5, 5, 0, 0]} maxBarSize={30} />
                         </BarChart>
                       </ResponsiveContainer>
                     </div>
                   </div>
                   <dl className="mt-3 grid grid-cols-3 gap-2 sm:gap-3">
                     <div className="relative rounded-lg border border-success-line bg-success-soft px-3 py-2">
-                      <dt className="text-[12px] text-success-ink">إيرادات الأشهر</dt>
+                      <dt className="text-[12px] text-success-ink">محصّل الأشهر</dt>
                       <dd className="mt-0.5 text-[13px] font-semibold tabular-nums text-success-ink sm:text-[14px]"><PhoneMoney value={sixMonths.revenue} /></dd>
                     </div>
                     <div className="relative rounded-lg border border-danger-line bg-danger-soft px-3 py-2">
-                      <dt className="text-[12px] text-danger-ink">مصروفات الأشهر</dt>
+                      <dt className="text-[12px] text-danger-ink">مدفوع الأشهر</dt>
                       <dd className="mt-0.5 text-[13px] font-semibold tabular-nums text-danger-ink sm:text-[14px]"><PhoneMoney value={sixMonths.expense} /></dd>
                     </div>
                     <div className="rounded-lg border border-info-line bg-info-soft px-3 py-2">
-                      <dt className="text-[12px] text-info-ink">الصافي</dt>
+                      <dt className="text-[12px] text-info-ink">صافي النقد</dt>
                       <dd className="mt-0.5 text-[13px] font-semibold tabular-nums text-info-ink sm:text-[14px]">{formatMoney(sixMonths.net, 'LYD', { signed: true })}</dd>
                     </div>
                   </dl>

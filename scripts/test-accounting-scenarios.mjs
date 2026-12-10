@@ -30,6 +30,8 @@ for (const file of candidates) {
 
 const results = [];
 const check = (area, name, ok, detail = '') => results.push({ area, name, ok: Boolean(ok), detail: String(detail) });
+/** a documented design choice: printed with its figures, never counted as a pass or a failure */
+const note = (area, name, detail = '') => results.push({ area, name, ok: true, note: true, detail: String(detail) });
 const rows = async (sql, params) => (await db.query(sql, params)).rows;
 const one = async (sql, params) => (await rows(sql, params))[0];
 const val = async (sql, params) => {
@@ -247,8 +249,24 @@ let t2Partial;
     JOIN tenant_charges tc ON tc.id = l.charge_id JOIN lease_contracts lc ON lc.id = tc.contract_id
     WHERE lc.tenant_id = $1`, [T1]));
   const expected = monthsDue * 1000 - paidT1;
-  check('receivables', 'أعمار الذمم تشمل كل أشهر الإيجار غير المسددة حتى اليوم', near(row?.total_outstanding, expected),
-    `المتوقع ${expected} للمستأجر 1، الظاهر ${row?.total_outstanding ?? 0} — الأشهر التي لم تُنشأ لها مطالبة لا تظهر كذمم`);
+  // Receivables come from issued charges; a month nobody billed yet is flagged by the follow-up's "billing late" alert.
+  // Billing every month up to today (in a rolled-back transaction, so later checks see the same data) must bring
+  // every unpaid month into the aging.
+  const year = n(await val(`SELECT extract(year FROM CURRENT_DATE)`));
+  await db.exec('BEGIN');
+  let billed;
+  try {
+    for (let m = 1; m <= monthsDue; m++) await val(`SELECT generate_monthly_charges($1)`, [`${year}-${String(m).padStart(2, '0')}`]);
+    billed = ((await val(`SELECT get_tenant_ar_aging(CURRENT_DATE)`))?.rows ?? []).find((x) => x.tenant_id === T1);
+  } catch (error) {
+    billed = { error: error.message };
+  } finally {
+    await db.exec('ROLLBACK');
+  }
+  check('receivables', 'بعد فوترة الأشهر: أعمار الذمم تشمل كل أشهر الإيجار غير المسددة حتى اليوم', near(billed?.total_outstanding, expected),
+    billed?.error ?? `المتوقع ${expected} للمستأجر 1، الظاهر ${billed?.total_outstanding ?? 0}`);
+  note('receivables', 'قبل الفوترة لا تظهر الأشهر غير المفوترة في أعمار الذمم (الذمم من المطالبات؛ تنبيه «فوترة متأخرة» يذكّر بها)',
+    `قبل الفوترة ${row?.total_outstanding ?? 0} من ${expected}`);
 }
 {
   const ex = await attempt(() => val(`SELECT set_tenant_rent_exempt_months($1, $2::text[], true)`, [T3, pgArray(['2026-02'])]));
@@ -319,10 +337,15 @@ let t2Partial;
   const bsPast = await val(`SELECT get_balance_sheet('2025-12-31')`);
   check('statements', 'الميزانية بتاريخ سابق لا تشمل حركات لاحقة', n(bsPast?.summary?.total_assets) === 0,
     `assets at 2025-12-31 = ${bsPast?.summary?.total_assets}`);
+  // The dashboard shows cash collected (المحصّل); the income statement shows revenue earned (accrual basis).
   const cashRevenue = n(await val(`SELECT coalesce(sum(revenue_total), 0) FROM monthly_summary`));
+  const collected = n(await val(`SELECT coalesce(sum(amount), 0) FROM transactions WHERE kind = 'REVENUE'
+    AND status IN ('POSTED', 'RECONCILED') AND tx_date >= date_trunc('year', CURRENT_DATE)`));
   const pl = await val(`SELECT get_profit_loss(extract(year FROM CURRENT_DATE)::int, 'year', NULL, NULL)`);
-  check('statements', 'إيراد لوحة التحكم = إيراد قائمة الدخل لنفس الفترة', near(cashRevenue, pl?.summary?.total_revenue),
-    `dashboard(monthly_summary)=${cashRevenue} profit&loss=${pl?.summary?.total_revenue}`);
+  check('statements', 'محصّل لوحة التحكم = الإيرادات المقبوضة فعلاً هذا العام (أساس نقدي)', near(cashRevenue, collected),
+    `dashboard(monthly_summary)=${cashRevenue} collected=${collected}`);
+  note('statements', 'قائمة الدخل على أساس الاستحقاق، فإيرادها يختلف عن المحصّل النقدي',
+    `المحصّل ${cashRevenue} · إيراد قائمة الدخل ${pl?.summary?.total_revenue}`);
   const unbalanced = await val(`
     SELECT count(*) FROM (SELECT je.id FROM journal_entries je JOIN journal_lines jl ON jl.journal_id = je.id
     WHERE je.status = 'POSTED' GROUP BY je.id HAVING sum(jl.debit) <> sum(jl.credit)) x`);
@@ -616,8 +639,13 @@ for (const r of results) byArea.set(r.area, [...(byArea.get(r.area) ?? []), r]);
 console.log(`\nAccounting scenario suite — ${prodFunctions ? 'production logic' : 'repo migrations only'}${candidates.length ? ` + ${candidates.length} candidate migration(s)` : ''}\n`);
 for (const [area, list] of byArea) {
   console.log(`[${area}]`);
-  for (const r of list) console.log(`  ${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.ok || !r.detail ? '' : `\n        ↳ ${r.detail}`}`);
+  for (const r of list) {
+    const label = r.note ? 'NOTE' : r.ok ? 'PASS' : 'FAIL';
+    console.log(`  ${label}  ${r.name}${(r.ok && !r.note) || !r.detail ? '' : `\n        ↳ ${r.detail}`}`);
+  }
 }
-const failed = results.filter((r) => !r.ok).length;
-console.log(`\n${results.length - failed} passed, ${failed} failed (${results.length} checks)`);
+const checks = results.filter((r) => !r.note);
+const failed = checks.filter((r) => !r.ok).length;
+const notes = results.length - checks.length;
+console.log(`\n${checks.length - failed} passed, ${failed} failed (${checks.length} checks${notes ? `, ${notes} notes` : ''})`);
 process.exitCode = failed > 0 ? 1 : 0;
