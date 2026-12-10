@@ -1,6 +1,7 @@
 /**
  * تقرير كشف الإيرادات والتحصيلات المسجلة خلال الفترة (بناءً على تاريخ التسجيل والقبض الفعلي)
- * يوضح الإيرادات المحصلة خلال شهر محدد (مثل شهر يوليو) وتفصيل ما إذا كانت تخص شهور سابقة (مثل إيجار شهر مايو) أو الشهر الحالي أو مقدماً.
+ * يوضح الإيرادات المحصلة خلال شهر محدد (مثل شهر يوليو) وتفصيل ما إذا كانت تخص شهور سابقة (مثل إيجار شهر مايو) أو الشهر الحالي أو مقدماً،
+ * أو لا يذكر بيانها شهراً (بدون شهر محدد). كل تحصيل في بند واحد من الأربعة، فمجموعها هو الإجمالي.
  */
 import React from 'react';
 import { Text, View, StyleSheet } from '@react-pdf/renderer';
@@ -285,6 +286,16 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     textAlign: 'center',
   },
+  statusBadgeGeneral: {
+    backgroundColor: '#f1f5f9',
+    color: '#475569',
+    fontSize: 6.5,
+    fontWeight: 'bold',
+    paddingVertical: 1.5,
+    paddingHorizontal: 4,
+    borderRadius: 2,
+    textAlign: 'center',
+  },
 
   // Columns Widths (RTL: Desc | Amount | Method & Bank | Tenant | Target Month | Date | No)
   colNum: { width: '7%' },
@@ -376,6 +387,8 @@ export function PeriodCashCollectionsReportPDF({
     currentPeriodCount,
     futurePeriodAmount,
     futurePeriodCount,
+    generalAmount,
+    generalCount,
     byMethod,
     byBank,
     byCategory,
@@ -409,6 +422,8 @@ export function PeriodCashCollectionsReportPDF({
           <Text style={styles.statusBadgeFuture}>
             {ar(it.target_rent_month ? `مقدم: ${it.target_rent_month}` : 'مقدم')}
           </Text>
+        ) : it.target_month_status === 'GENERAL' ? (
+          <Text style={styles.statusBadgeGeneral}>{ar('بدون شهر محدد')}</Text>
         ) : (
           <Text style={styles.statusBadgeCurrent}>
             {ar(it.target_rent_month || 'الشهر الحالي')}
@@ -493,6 +508,19 @@ export function PeriodCashCollectionsReportPDF({
           />
           <Text style={[styles.kpiEyebrow, { marginTop: 2 }]}>
             {pdfFmtNum(futurePeriodCount)} <Text style={styles.kpiValueUnit}>{ar('قيداً')}</Text>
+          </Text>
+        </View>
+
+        {/* receipts whose description names no month: with the three above they add up to the total */}
+        <View style={styles.kpiCard}>
+          <Text style={styles.kpiEyebrow}>{ar('تحصيلات بدون شهر محدد')}</Text>
+          <PdfMoneyText
+            amount={generalAmount}
+            align="right"
+            style={{ fontSize: 11, fontWeight: 'bold', color: '#475569' }}
+          />
+          <Text style={[styles.kpiEyebrow, { marginTop: 2 }]}>
+            {pdfFmtNum(generalCount)} <Text style={styles.kpiValueUnit}>{ar('قيداً')}</Text>
           </Text>
         </View>
       </View>
@@ -626,7 +654,7 @@ export function PeriodCashCollectionsReportPDF({
             <Text style={styles.grandTotalTitle}>{ar('الإجمالي العام للإيرادات المحصلة في الفترة')}</Text>
             <Text style={styles.grandTotalSub}>
               {ar(
-                `يشمل ${pdfFmtNum(priorPeriodCount)} تحصيل لشهور سابقة، و ${pdfFmtNum(currentPeriodCount)} تحصيل لنفس الشهر، و ${pdfFmtNum(futurePeriodCount)} تحصيل مقدم`
+                `يشمل ${pdfFmtNum(priorPeriodCount)} تحصيل لشهور سابقة، و ${pdfFmtNum(currentPeriodCount)} تحصيل لنفس الشهر، و ${pdfFmtNum(futurePeriodCount)} تحصيل مقدم، و ${pdfFmtNum(generalCount)} تحصيل بدون شهر محدد`
               )}
             </Text>
           </View>
