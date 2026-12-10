@@ -103,7 +103,7 @@ export default function AccountsPage() {
       <PageHeader
         eyebrow="المحاسبة والتقارير"
         title="البنود المحاسبية"
-        description="دليل الحسابات — كل بند مرتبط بدفتر الأستاذ والميزانية وميزان المراجعة."
+        description="دليل الحسابات: كل بند مرتبط بدفتر الأستاذ والميزانية وميزان المراجعة."
         actions={
           can('account.manage') ? (
             <Button

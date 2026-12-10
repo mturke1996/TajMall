@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Contact, FileText, IdCard, Pencil, StickyNote } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { InfoList, SectionCard, type InfoItem } from '@/components/people';
 import { ContactWhatsAppButton } from '@/components/contacts/contact-phone-actions';
@@ -123,7 +123,7 @@ export function PartyDetails({
 
   return (
     <div className="grid min-w-0 gap-4 lg:grid-cols-2 lg:gap-5">
-      <SectionCard title="التواصل" icon={Contact} accent="blue" actions={edit}>
+      <SectionCard title="التواصل" actions={edit}>
         <FilledList
           items={contactItems(contact)}
           empty={<p className="text-[13px] text-ink-mute">لم تُسجَّل بيانات تواصل.{onEdit ? ' أضفها من «تعديل».' : ''}</p>}
@@ -135,18 +135,18 @@ export function PartyDetails({
         )}
       </SectionCard>
 
-      <SectionCard title="التعريف" icon={IdCard} accent="teal">
+      <SectionCard title="التعريف">
         <FilledList items={[...identityItems(contact), ...(since ? [{ label: 'بداية المتابعة', value: formatMonthLabelAr(since) }] : [])]} />
       </SectionCard>
 
       {notes && (
-        <SectionCard title="ملاحظات" icon={StickyNote} accent="violet">
+        <SectionCard title="ملاحظات">
           <p className="whitespace-pre-line text-[13.5px] leading-relaxed text-ink-soft">{notes}</p>
         </SectionCard>
       )}
 
       {documents && (
-        <SectionCard title="ملف الجهة" icon={FileText} accent="violet">
+        <SectionCard title="ملف الجهة">
           {documents}
         </SectionCard>
       )}

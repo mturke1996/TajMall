@@ -60,7 +60,7 @@ export function Sidebar({
     >
       {/* Brand header */}
       <div className="flex h-16 items-center gap-3 border-b border-border px-4">
-        {collapsed ? <Logo size="sm" /> : <Logo size="md" showTagline />}
+        {collapsed ? <Logo size="sm" /> : <Logo size="md" />}
         {onToggle && (
           <button
             onClick={onToggle}

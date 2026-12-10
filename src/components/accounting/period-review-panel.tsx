@@ -28,7 +28,7 @@ export function PeriodReviewPanel({ startDate, endDate }: { startDate: string; e
       <p className={cn('px-1 text-[12.5px] font-medium', open ? 'text-warning-ink' : 'text-success-ink')}>
         {open
           ? `${arabicCount(open, ['ملاحظة واحدة', 'ملاحظتان', 'ملاحظات', 'ملاحظة'])} قبل الإقفال`
-          : 'لا ملاحظات — الفترة جاهزة للإقفال'}
+          : 'لا ملاحظات. الفترة جاهزة للإقفال.'}
       </p>
       <ul className="surface divide-y divide-border overflow-hidden">
         {checks.map((c) => {
@@ -41,7 +41,7 @@ export function PeriodReviewPanel({ startDate, endDate }: { startDate: string; e
               <span className="min-w-0 flex-1">
                 <span className="block text-[13.5px] font-medium text-foreground">
                   {c.title}
-                  <span className="sr-only">{c.status === 'warn' ? ' — يحتاج مراجعة' : ' — سليم'}</span>
+                  <span className="sr-only">{c.status === 'warn' ? ': يحتاج مراجعة' : ': سليم'}</span>
                 </span>
                 <span className="block text-[12.5px] leading-relaxed text-ink-mute">{c.detail}</span>
               </span>

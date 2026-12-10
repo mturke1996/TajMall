@@ -370,7 +370,7 @@ export default async function TenantPortalPage({ params }: { params: Promise<{ t
         </div>
 
         <p className="text-center text-[11px] text-[#9a9a9a]">
-          هذا رابط خاص بك — لا تشاركه مع أحد. لأي استفسار تواصل مباشرة مع إدارة {BRAND.name}.
+          هذا رابط خاص بك. لا تشاركه مع أحد. لأي استفسار تواصل مباشرة مع إدارة {BRAND.name}.
         </p>
       </div>
     </div>

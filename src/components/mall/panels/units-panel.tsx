@@ -372,7 +372,7 @@ export function MallUnitsPanel() {
                               </div>
                               {r.endsInDays != null && r.endsInDays < 0 && (
                                 <p className="text-[12px] text-danger-ink">
-                                  انتهى منذ {dayCount(-r.endsInDays)} وما زال نشطاً — جدّده أو أنهِه
+                                  انتهى منذ {dayCount(-r.endsInDays)} وما زال نشطاً. جدّده أو أنهِه.
                                 </p>
                               )}
                               {r.endsInDays != null && r.endsInDays >= 0 && r.endsInDays <= 60 && (

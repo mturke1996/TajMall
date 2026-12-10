@@ -109,7 +109,7 @@ export function CashboxTransferDialog({
         description: description.trim() || undefined,
         notes: notes.trim() || undefined,
       });
-      toast.success(`تم التحويل — ${res.reference}`);
+      toast.success(`تم التحويل (${res.reference})`);
       handleOpenChange(false);
     } catch (err) {
       toast.error(friendlyError(err, 'تعذّر تنفيذ التحويل'));
@@ -122,7 +122,7 @@ export function CashboxTransferDialog({
         <DialogHeader>
           <DialogTitle>تحويل بين الخزائن</DialogTitle>
           <DialogDescription>
-            نقل مبلغ من خزينة أو حساب مصرفي إلى آخر — يُسجّل في سجل كل طرف.
+            نقل مبلغ من خزينة أو حساب مصرفي إلى آخر، ويُسجّل في سجل كل طرف.
           </DialogDescription>
         </DialogHeader>
 
@@ -187,7 +187,7 @@ export function CashboxTransferDialog({
                 placeholder="0"
               />
               {amountInvalid && (
-                <p className="text-[11.5px] text-danger-ink">مبلغ غير صالح — ثلاث خانات عشرية على الأكثر</p>
+                <p className="text-[11.5px] text-danger-ink">مبلغ غير صالح: ثلاث خانات عشرية على الأكثر</p>
               )}
             </div>
             <div className="space-y-1.5">

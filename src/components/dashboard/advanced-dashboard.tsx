@@ -3,14 +3,11 @@
 import { useMemo, useSyncExternalStore, type ElementType, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
-  Activity,
   ArrowDownToLine,
   ArrowUpFromLine,
   BookOpen,
   ChevronLeft,
-  CreditCard,
   Landmark,
-  PieChart as PieChartIcon,
   Receipt,
   TrendingDown,
   TrendingUp,
@@ -85,16 +82,12 @@ function SliceTooltip({ active, payload, total }: { active?: boolean; payload?: 
 function SectionCard({
   title,
   description,
-  icon,
-  accent = 'green',
   link,
   children,
   className,
 }: {
   title: string;
   description?: string;
-  icon: ElementType;
-  accent?: Accent;
   link?: { href: string; label: string };
   children: ReactNode;
   className?: string;
@@ -102,12 +95,9 @@ function SectionCard({
   return (
     <Card className={cn('flex flex-col overflow-hidden', className)}>
       <header className="flex items-center justify-between gap-3 px-4 pb-3 pt-4 sm:px-5">
-        <div className="flex min-w-0 items-center gap-3">
-          <IconTile icon={icon} accent={accent} className="h-9 w-9 rounded-lg" />
-          <div className="min-w-0">
-            <h2 className="truncate text-[15px] font-semibold text-foreground">{title}</h2>
-            {description && <p className="truncate text-[12px] text-ink-mute">{description}</p>}
-          </div>
+        <div className="min-w-0">
+          <h2 className="truncate text-[15px] font-semibold text-foreground">{title}</h2>
+          {description && <p className="truncate text-[12px] text-ink-mute">{description}</p>}
         </div>
         {link && (
           <Link
@@ -412,8 +402,6 @@ export function AdvancedDashboard() {
           <SectionCard
             title="المحصّل والمدفوع شهرياً"
             description="آخر 6 أشهر"
-            icon={Activity}
-            accent="green"
             link={{ href: '/transactions', label: 'المعاملات' }}
             className="lg:col-span-2"
           >
@@ -478,7 +466,7 @@ export function AdvancedDashboard() {
             </div>
           </SectionCard>
 
-          <SectionCard title="الخزائن" description="الأرصدة الآن" icon={Landmark} accent="amber" link={{ href: '/cashboxes', label: 'كل الخزائن' }}>
+          <SectionCard title="الخزائن" description="الأرصدة الآن" link={{ href: '/cashboxes', label: 'كل الخزائن' }}>
             {cashboxPending ? (
               <div className="space-y-2 p-4">
                 <Skeleton className="h-11 w-full" />
@@ -529,8 +517,6 @@ export function AdvancedDashboard() {
           <SectionCard
             title="آخر المعاملات"
             description="أحدث ما سُجّل"
-            icon={CreditCard}
-            accent="blue"
             link={{ href: '/transactions', label: 'كل المعاملات' }}
             className="lg:col-span-2"
           >
@@ -582,8 +568,6 @@ export function AdvancedDashboard() {
           <SectionCard
             title="توزيع المصروفات"
             description={`حصة كل بند من مدفوع ${year}`}
-            icon={PieChartIcon}
-            accent="red"
             link={{ href: '/expenses', label: 'المصروفات' }}
           >
             {statsPending ? (

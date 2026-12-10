@@ -223,7 +223,7 @@ export default function FiscalPeriodsPage() {
               {yearPreview && (
                 <div className="rounded-xl border border-border bg-card p-4 space-y-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-sm font-semibold">نتيجة التحقق — سنة {yearPreview.year}</p>
+                    <p className="text-sm font-semibold">نتيجة التحقق لسنة {yearPreview.year}</p>
                     {yearPreview.already_closed ? (
                       <Badge variant="outline" className="border-warning-line bg-warning-soft text-warning-ink">
                         مُقفلة مسبقاً
@@ -279,7 +279,7 @@ export default function FiscalPeriodsPage() {
                       disabled={yearPreview.already_closed || !yearPreview.can_close}
                     />
                     <span>
-                      عند التأكيد: أغلق أيضاً كل فترات هذه السنة (اختياري — يمكنك إغلاق كل فترة
+                      عند التأكيد: أغلق أيضاً كل فترات هذه السنة (اختياري، ويمكنك إغلاق كل فترة
                       يدوياً بزر «إغلاق الفترة» أدناه)
                     </span>
                   </label>

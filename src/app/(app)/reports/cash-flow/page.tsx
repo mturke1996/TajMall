@@ -144,7 +144,7 @@ function CashFlowContent() {
       <PageHeader
         eyebrow="المحاسبة والتقارير"
         title="قائمة التدفقات النقدية"
-        description="مصادر المقبوضات واستخدامات المدفوعات — تشغيلية، استثمارية، وتمويلية"
+        description="مصادر المقبوضات واستخدامات المدفوعات: تشغيلية، استثمارية، وتمويلية"
         actions={
           <>
             <ExportCsvButton

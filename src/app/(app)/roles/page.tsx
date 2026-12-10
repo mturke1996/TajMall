@@ -81,7 +81,7 @@ export default function RolesPage() {
       <>
         <PageHeader eyebrow="الإدارة" title="الأدوار والصلاحيات" />
         <p className="px-4 py-8 text-sm text-pastel-redInk sm:px-8">
-          غير مصرّح — تحتاج صلاحية إدارة الأدوار أو المستخدمين.
+          غير مصرّح: تحتاج صلاحية إدارة الأدوار أو المستخدمين.
         </p>
       </>
     );

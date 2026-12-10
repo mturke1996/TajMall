@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { BookOpen, Building2, CalendarCheck, CalendarDays, FileText, HandCoins, Hourglass, Pencil, Receipt, Wallet } from 'lucide-react';
+import { BookOpen, Building2, CalendarCheck, HandCoins, Hourglass, Pencil, Receipt, Wallet } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -251,8 +251,6 @@ export function LandlordProfilePanel({ contact, transactions, journalEntries, tx
 
       <SectionCard
         title={`أشهر ${profile.year}`}
-        icon={CalendarDays}
-        accent="violet"
         actions={<YearSwitch year={profile.year} min={profile.years.min} max={profile.years.max} onChange={setYear} />}
       >
         {failed ? (
@@ -324,8 +322,6 @@ export function LandlordProfilePanel({ contact, transactions, journalEntries, tx
 
       <SectionCard
         title="العقار والعقد"
-        icon={FileText}
-        accent="blue"
         actions={
           onEdit && (
             <Button type="button" variant="outline" className="min-h-11 gap-1.5 sm:min-h-9" onClick={onEdit}>

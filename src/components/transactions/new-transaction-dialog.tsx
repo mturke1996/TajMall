@@ -60,8 +60,8 @@ function extractSaveError(err: unknown): string {
   if (e?.code === '42804' || (raw.includes('payment_method') && raw.includes('type text'))) {
     return `لم تُحفظ المعاملة: ${NEEDS_DB_UPDATE}`;
   }
-  if (e?.code === '23502') return 'لم تُحفظ المعاملة: إعداد الحسابات غير مكتمل (حساب الخزينة غير مربوط) — أبلغ مسؤول النظام.';
-  if (e?.code === '23503') return 'لم تُحفظ المعاملة: أحد الاختيارات (البند أو الخزينة أو الجهة) لم يعد موجوداً — أعد اختياره.';
+  if (e?.code === '23502') return 'لم تُحفظ المعاملة: إعداد الحسابات غير مكتمل (حساب الخزينة غير مربوط). أبلغ مسؤول النظام.';
+  if (e?.code === '23503') return 'لم تُحفظ المعاملة: أحد الاختيارات (البند أو الخزينة أو الجهة) لم يعد موجوداً. أعد اختياره.';
   return `لم تُحفظ المعاملة: ${friendlyError(err, 'تعذّر الحفظ، حاول مجدداً.')}`;
 }
 
@@ -253,7 +253,7 @@ export function NewTransactionDialog() {
       return;
     }
     close();
-    toast.error('صلاحية القراءة فقط — لا يمكن إضافة معاملات');
+    toast.error('صلاحية القراءة فقط: لا يمكن إضافة معاملات');
   }, [isOpen, permLoading, createPerm, can, close, kind, prefillContactKind]);
 
   // Escape closes it like every other dialog in the app, unless a list opened over it took the key first.
@@ -832,13 +832,13 @@ export function NewTransactionDialog() {
               </div>
 
               {selectedCategory && isCustomerServiceRevenueCode(selectedCategory.code) && isRevenue ? (
-                <p className="text-[12.5px] leading-snug text-ink-mute">إيراد خدمة/مواقف — يمكن ربطه بعميل مباشرة دون عقد إيجار.</p>
+                <p className="text-[12.5px] leading-snug text-ink-mute">إيراد خدمة/مواقف: يمكن ربطه بعميل مباشرة دون عقد إيجار.</p>
               ) : null}
               {selectedCategory && isVendorServiceExpenseCode(selectedCategory.code) && !isRevenue ? (
-                <p className="text-[12.5px] leading-snug text-ink-mute">مصروف تشغيلي — يُفضَّل ربطه بمورد لتتبع الإنفاق.</p>
+                <p className="text-[12.5px] leading-snug text-ink-mute">مصروف تشغيلي: يُفضَّل ربطه بمورد لتتبع الإنفاق.</p>
               ) : null}
               {selectedCategory && isEmployeeSalaryCode(selectedCategory.code) && !isRevenue ? (
-                <p className="text-[12.5px] leading-snug text-ink-mute">مصروف مرتبات — يُفضَّل ربطه بموظف.</p>
+                <p className="text-[12.5px] leading-snug text-ink-mute">مصروف مرتبات: يُفضَّل ربطه بموظف.</p>
               ) : null}
               {isRevenue && selectedCategory?.code === 'REV-RNT' && selectedContact?.kind !== 'TENANT' ? (
                 <p className="text-[12.5px] leading-snug text-warning-ink">
@@ -947,7 +947,7 @@ export function NewTransactionDialog() {
                 </p>
               ) : null}
               {!boxLoading && cashboxes.length === 0 && !boxError && (
-                <p className="col-span-2 text-[12.5px] text-danger-ink">لا توجد خزينة نشطة — أضف خزينة من صفحة الخزائن أولاً.</p>
+                <p className="col-span-2 text-[12.5px] text-danger-ink">لا توجد خزينة نشطة. أضف خزينة من صفحة الخزائن أولاً.</p>
               )}
             </div>
 

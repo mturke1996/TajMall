@@ -699,7 +699,7 @@ export function useGenerateMonthlyCharges() {
       toast.success(
         count > 0
           ? `تم توليد ${count} مطالبة إيجار وخدمات`
-          : 'لا مطالبات جديدة — الشهر مولَّد مسبقاً أو معفى',
+          : 'لا مطالبات جديدة؛ الشهر مولَّد مسبقاً أو معفى',
       );
     },
     onError: (err: unknown) => {

@@ -87,7 +87,7 @@ export function TenantJournalEntryCard({
             )}
           >
             {formatDate(entry.entry_date)} · {journalVoidStatusLabelAr(entry.status)}
-            {voided && ' — لا يُحسب في التحصيل'}
+            {voided && '، لا يُحسب في التحصيل'}
           </p>
         </div>
       </div>
@@ -162,7 +162,7 @@ export function VoidedJournalLinkChip({
         'text-[11px]',
         'bg-danger-soft text-danger-ink line-through decoration-danger',
       )}
-      title="تم عكس القيد أو حذفه — لا يُحسب كتحصيل"
+      title="تم عكس القيد أو حذفه، ولا يُحسب كتحصيل"
     >
       <Ban className={cn(compact ? 'h-2.5 w-2.5' : 'h-3 w-3')} aria-hidden />
       {label} · ملغى

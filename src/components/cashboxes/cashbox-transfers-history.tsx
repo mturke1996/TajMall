@@ -32,7 +32,7 @@ export function CashboxTransfersHistory() {
     <div className="surface overflow-hidden">
       <div className="border-b border-border px-4 py-3 sm:px-5">
         <h3 className="text-[14px] font-semibold">سجل التحويلات</h3>
-        <p className="text-[11.5px] text-ink-mute">{transfers.length === 1 ? 'تحويل واحد' : `آخر ${arabicCount(transfers.length, ['تحويل', 'تحويلين', 'تحويلات', 'تحويلاً'])}`} — اضغط الخزينة لعرض سجلها</p>
+        <p className="text-[11.5px] text-ink-mute">{transfers.length === 1 ? 'تحويل واحد' : `آخر ${arabicCount(transfers.length, ['تحويل', 'تحويلين', 'تحويلات', 'تحويلاً'])}`}. اضغط الخزينة لعرض سجلها.</p>
       </div>
       <ul className="divide-y divide-border">
         {transfers.map((t) => {

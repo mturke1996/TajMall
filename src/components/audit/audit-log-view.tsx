@@ -180,7 +180,7 @@ function AuditRow({ row }: { row: AuditLogRow }) {
             )}
           </dl>
           {row.action === 'DELETE' && (
-            <p className="mt-2 text-[12px] text-danger-ink">سجل محذوف — الرصيد المعروض هو الوضع مباشرة بعد الحذف.</p>
+            <p className="mt-2 text-[12px] text-danger-ink">سجل محذوف: الرصيد المعروض هو الوضع مباشرة بعد الحذف.</p>
           )}
           {link && (
             <Button asChild size="sm" variant="outline" className="mt-2.5 h-8 gap-1.5 bg-card text-[12.5px]">

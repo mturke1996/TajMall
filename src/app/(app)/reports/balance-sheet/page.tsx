@@ -205,7 +205,7 @@ function BalanceSheetContent() {
                 <>
                   <XCircle className="h-4 w-4 shrink-0 mt-0.5" />
                   <span className="text-start leading-snug">
-                    فارق في المعادلة — راجع القيود المرحّلة
+                    فارق في المعادلة. راجع القيود المرحّلة.
                   </span>
                 </>
               )}

@@ -67,7 +67,7 @@ export async function setTenantRentMonthStatus(
 
   if (isUnitLeaseOverlapError(error.message ?? '')) {
     throw new Error(
-      'رقم المحل مربوط بعقد نشط لمستأجر آخر — راجع عقود المحل قبل الربط.',
+      'رقم المحل مربوط بعقد نشط لمستأجر آخر. راجع عقود المحل قبل الربط.',
     );
   }
 

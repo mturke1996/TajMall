@@ -45,7 +45,7 @@ export default function ReceiptsPage() {
       <PageHeader
         eyebrow="مركز الوثائق"
         title="إيصالات القبض"
-        description="إنشاء وتعديل وحذف إيصالات القبض — PDF جاهز للطباعة"
+        description="إنشاء وتعديل وحذف إيصالات القبض، مع PDF جاهز للطباعة"
         actions={
           <>
             <Button variant="outline" size="sm" asChild>

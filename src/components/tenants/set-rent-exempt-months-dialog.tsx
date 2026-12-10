@@ -137,8 +137,8 @@ export function SetRentExemptMonthsDialog({
       });
       toast.success(
         claimChanged
-          ? `تم الحفظ — المطالبة تبدأ من ${formatMonthLabelAr(editedClaimKey!)}`
-          : 'تم الحفظ — الأشهر المحددة لا تُطالَب',
+          ? `تم الحفظ. المطالبة تبدأ من ${formatMonthLabelAr(editedClaimKey!)}.`
+          : 'تم الحفظ. الأشهر المحددة لا تُطالَب.',
       );
       onOpenChange(false);
     } catch (err) {
@@ -160,7 +160,7 @@ export function SetRentExemptMonthsDialog({
             بداية المطالبة والأشهر المستبعدة
           </DialogTitle>
           <DialogDescription className="text-start pt-1">
-            {tenantName} — لا تُنشأ مطالبة لشهر قبل بداية المطالبة ولا لشهر مستبعد، ولا يدخل أيٌّ منهما في المستحق.
+            {tenantName}: لا تُنشأ مطالبة لشهر قبل بداية المطالبة ولا لشهر مستبعد، ولا يدخل أيٌّ منهما في المستحق.
           </DialogDescription>
         </DialogHeader>
 
@@ -172,7 +172,7 @@ export function SetRentExemptMonthsDialog({
               </h3>
               <p className="mt-1 text-xs leading-relaxed text-ink-mute">
                 {currentClaimKey
-                  ? `المسجّل الآن: ${formatMonthLabelAr(currentClaimKey)}. غيّره فقط إن كان الإيجار بدأ فعلاً في شهر آخر — يُعدَّل معه بدء العقد النشط.`
+                  ? `المسجّل الآن: ${formatMonthLabelAr(currentClaimKey)}. غيّره فقط إن كان الإيجار بدأ فعلاً في شهر آخر، ويُعدَّل معه بدء العقد النشط.`
                   : 'لم تُسجَّل بداية للمطالبة. اختر الشهر الذي بدأ فيه الإيجار.'}
               </p>
             </div>
@@ -263,9 +263,9 @@ export function SetRentExemptMonthsDialog({
                     aria-pressed={isMarked}
                     title={
                       beforeStart
-                        ? 'قبل بداية المطالبة — مستبعد تلقائياً'
+                        ? 'قبل بداية المطالبة، مستبعد تلقائياً'
                         : isPaid
-                          ? 'شهر مسدّد — لا يمكن استبعاده'
+                          ? 'شهر مسدّد، لا يمكن استبعاده'
                           : isMarked
                             ? 'إعادة الشهر إلى المطالبة'
                             : 'استبعاد الشهر من المطالبة'

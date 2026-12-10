@@ -23,7 +23,7 @@ export default function AuditLogPage() {
     return (
       <div className="flex flex-col items-center justify-center gap-4 px-6 py-24 text-center">
         <Lock className="h-12 w-12 text-ink-mute" aria-hidden />
-        <h1 className="text-lg font-semibold">سجل الرقابة — للمالك والمدير فقط</h1>
+        <h1 className="text-lg font-semibold">سجل الرقابة (للمالك والمدير فقط)</h1>
         <p className="max-w-sm text-sm text-ink-mute">
           يعرض كل حركة مع رصيد الخزائن بعدها، بما في ذلك الحذف.
         </p>
@@ -39,7 +39,7 @@ export default function AuditLogPage() {
       <PageHeader
         eyebrow="الإدارة"
         title="سجل الرقابة"
-        description="كل حركة مع الرصيد بعدها — للمالك ومدير النظام."
+        description="كل حركة مع الرصيد بعدها (للمالك ومدير النظام)."
       />
 
       <div className="px-4 py-5 sm:px-5 md:px-8 md:py-8">

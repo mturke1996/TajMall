@@ -65,7 +65,7 @@ export const BRAND: Brand = {
   name: 'تاج مول',
   fullName: 'تاج مول · Taj Mall',
   nameLatin: 'Taj Mall',
-  tagline: 'منظومة إدارة المول التجاري — إيرادات، مصروفات، وخزائن',
+  tagline: 'إدارة المول التجاري',
   monogram: 'ت',
   currency: 'LYD',
   region: 'طرابلس · ليبيا',

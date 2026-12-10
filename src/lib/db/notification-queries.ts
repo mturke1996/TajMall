@@ -168,7 +168,7 @@ export function useSyncOverdueChargeReminders() {
       qc.invalidateQueries({ queryKey: nqk.unreadCount });
     },
     onError: (err: { message?: string }) => {
-      toast.error(friendlyError(err, 'تعذّرت مزامنة التذكيرات — أعد المحاولة.'));
+      toast.error(friendlyError(err, 'تعذّرت مزامنة التذكيرات. أعد المحاولة.'));
     },
   });
 }

@@ -38,10 +38,10 @@ function mapAuthError(message: string, field: 'current' | 'new'): string {
     return 'كلمة المرور الجديدة يجب أن تكون 10 أحرف على الأقل.';
   }
   if (/weak password/i.test(m)) {
-    return 'كلمة المرور ضعيفة — اختر كلمة أقوى.';
+    return 'كلمة المرور ضعيفة. اختر كلمة أقوى.';
   }
   if (/session/i.test(m) && field === 'new') {
-    return 'انتهت الجلسة — سجّل الدخول مجدداً ثم حاول.';
+    return 'انتهت الجلسة. سجّل الدخول مجدداً ثم حاول.';
   }
   return field === 'current'
     ? 'تعذّر التحقق من كلمة المرور الحالية.'

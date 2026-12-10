@@ -56,7 +56,7 @@ export default function ForgotPasswordPage() {
             <div className="flex flex-col gap-1.5">
               <h1 className="text-[20px] font-semibold tracking-tight">استعادة كلمة المرور</h1>
               <p className="text-[13px] leading-[1.6] text-ink-mute">
-                أدخل بريد حسابك — سنرسل رابطاً لتعيين كلمة مرور جديدة{' '}
+                أدخل بريد حسابك، وسنرسل رابطاً لتعيين كلمة مرور جديدة{' '}
                 <strong>بدون الحاجة للكلمة القديمة</strong>.
               </p>
             </div>

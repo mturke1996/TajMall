@@ -150,7 +150,7 @@ function GeneralLedgerContent() {
       <PageHeader
         eyebrow="المحاسبة والتقارير"
         title="دفتر الأستاذ العام"
-        description="كشف حساب تفصيلي للبنود المحاسبية — الحركات المدينة والدائنة والرصيد التراكمي"
+        description="كشف حساب تفصيلي للبنود المحاسبية: الحركات المدينة والدائنة والرصيد التراكمي"
         actions={
           <div className="flex flex-wrap gap-2">
             <ExportCsvButton

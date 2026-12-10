@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, type ReactNode } from 'react';
-import { ChartColumn, ChevronLeft, PieChart, Plus, Receipt, StickyNote } from 'lucide-react';
+import { ChevronLeft, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { DonutBreakdown, ErrorBlock, MonthlyBarChart, SectionCard, type ChartRow } from '@/components/people';
@@ -69,8 +69,6 @@ export function PartyOverview({
   const movementsCard = (
     <SectionCard
       title="آخر الحركات"
-      icon={Receipt}
-      accent="blue"
       status={loading ? 'loading' : failed ? 'error' : 'ready'}
       errorText={errorText}
       onRetry={onRetry}
@@ -93,7 +91,7 @@ export function PartyOverview({
   );
 
   const notesCard = noteText ? (
-    <SectionCard title="ملاحظات" icon={StickyNote} accent="violet">
+    <SectionCard title="ملاحظات">
       <p className="whitespace-pre-line text-[13.5px] leading-relaxed text-ink-soft">{noteText}</p>
     </SectionCard>
   ) : null;
@@ -140,8 +138,6 @@ export function PartyOverview({
       <SectionCard
         title={words.chartTitle}
         description={barsRange(bars)}
-        icon={ChartColumn}
-        accent={accent}
         className={onlyAccount ? 'lg:col-span-3' : 'lg:col-span-2'}
         status={loading ? 'loading' : failed ? 'error' : 'ready'}
         errorText={errorText}
@@ -189,8 +185,6 @@ export function PartyOverview({
       {!onlyAccount && (
         <SectionCard
           title={words.accountsTitle}
-          icon={PieChart}
-          accent="violet"
           status={loading ? 'loading' : failed ? 'error' : 'ready'}
           errorText={errorText}
           onRetry={onRetry}

@@ -33,7 +33,7 @@ export default function AppError({
         <div className="space-y-1.5">
           <h1 className="text-lg font-semibold text-foreground">حدث خطأ غير متوقع</h1>
           <p className="text-sm leading-relaxed text-ink-mute">
-            لم تُفقد بياناتك — حدث عطل مؤقت في عرض هذه الصفحة فقط. حاول مرة أخرى، وإن تكرر
+            لم تُفقد بياناتك. حدث عطل مؤقت في عرض هذه الصفحة فقط. حاول مرة أخرى، وإن تكرر
             الخطأ تواصل مع الدعم الفني مع ذكر الوقت الحالي.
           </p>
           {error.digest ? (

@@ -203,7 +203,7 @@ export function TenantRentOverview({
           <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <span>
             محصّل غير مربوط بأي شهر: <span className="font-semibold tabular-nums">{formatMoney(unlinked.total, 'LYD')}</span> (
-            {paymentsCountAr(unlinked.count)}) — لا يُخصم من المستحق حتى يُربط بشهر. اربطه من «ربط إيصال بشهر» في تقويم
+            {paymentsCountAr(unlinked.count)}). لا يُخصم من المستحق حتى يُربط بشهر. اربطه من «ربط إيصال بشهر» في تقويم
             الإيجار.
           </span>
         </p>

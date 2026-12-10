@@ -93,7 +93,7 @@ export default function TenantStatementsPage() {
       <PageHeader
         eyebrow="المحاسبة والتقارير"
         title="كشوف حساب المستأجرين"
-        description="رصيد كل مستأجر محسوباً كما في كشف حسابه في ملفه، مع مجاميع المول — وكل الكشوف في ملف PDF واحد لنهاية الشهر."
+        description="رصيد كل مستأجر محسوباً كما في كشف حسابه في ملفه، مع مجاميع المول. كل الكشوف في ملف PDF واحد لنهاية الشهر."
         actions={
           <>
             <ExportCsvButton

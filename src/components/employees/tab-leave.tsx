@@ -382,8 +382,6 @@ export function LeaveTab({
       <SectionCard
         title={`إجازات ${year} شهراً بشهر`}
         description="أيام العمل المعتمدة لكل شهر"
-        icon={CalendarDays}
-        accent="blue"
         status={parts.leaves.loading ? 'loading' : parts.leaves.error ? 'error' : 'ready'}
         errorText="تعذّر تحميل الإجازات. أعد المحاولة."
         onRetry={parts.leaves.retry}

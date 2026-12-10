@@ -159,7 +159,7 @@ export function TenantRentCalendarPanel({
               ? ' · من عقد الإيجار'
               : ''
         }`
-      : 'لم يُحدَّد إيجار شهري — أضفه من «أسعار الشهور» أو من ملف المستأجر';
+      : 'لم يُحدَّد إيجار شهري. أضفه من «أسعار الشهور» أو من ملف المستأجر.';
 
   return (
     <>
@@ -230,7 +230,7 @@ export function TenantRentCalendarPanel({
         )}
 
         {account.years.length === 0 ? (
-          <p className="px-4 py-8 text-center text-sm text-ink-mute">لا توجد سنوات — حدّد الإيجار الشهري أو أنشئ عقداً</p>
+          <p className="px-4 py-8 text-center text-sm text-ink-mute">لا توجد سنوات. حدّد الإيجار الشهري أو أنشئ عقداً.</p>
         ) : (
           account.years.map((y) => (
             <YearBlock

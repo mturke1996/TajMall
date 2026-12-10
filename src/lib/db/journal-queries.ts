@@ -521,7 +521,7 @@ export function useDeleteJournalEntry() {
 
       if (error) throw error;
       if (!data?.length) {
-        throw new Error('لم يُحذف القيد — ربما لم يعد مسودة أو حُذف مسبقاً');
+        throw new Error('لم يُحذف القيد. ربما لم يعد مسودة أو حُذف مسبقاً.');
       }
     },
     onSuccess: () => {

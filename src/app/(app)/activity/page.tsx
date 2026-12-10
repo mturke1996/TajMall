@@ -212,7 +212,7 @@ export default function ActivityPage() {
                   {isFetching ? 'جارٍ التحميل…' : 'عرض معاملات أقدم'}
                 </Button>
                 <p className="text-[12px] text-ink-mute">
-                  البحث يشمل المعاملات المعروضة فقط — للبحث في كل المعاملات افتح{' '}
+                  البحث يشمل المعاملات المعروضة فقط. للبحث في كل المعاملات افتح{' '}
                   <Link href="/transactions" className="text-foreground underline-offset-2 hover:underline">
                     صفحة المعاملات
                   </Link>

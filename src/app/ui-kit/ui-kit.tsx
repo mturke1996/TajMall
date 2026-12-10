@@ -68,7 +68,7 @@ export function UiKit() {
       <Sidebar previewAllItems />
       <main className="min-w-0 flex-1 space-y-10 px-4 py-8 sm:px-8">
         <header className="space-y-1">
-          <p className="text-[12px] text-muted-foreground">بيئة التطوير فقط — بيانات وهمية</p>
+          <p className="text-[12px] text-muted-foreground">بيئة التطوير فقط: بيانات وهمية</p>
           <h1 className="text-2xl font-semibold">معرض مكونات Fluxen</h1>
         </header>
 

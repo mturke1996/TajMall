@@ -168,7 +168,7 @@ export function RentAccountMonthCell({
     <button
       type="button"
       onClick={() => onCollect(m.month)}
-      title={`${description} — اضغط للتحصيل`}
+      title={`${description}. اضغط للتحصيل`}
       aria-label={`${description}. تحصيل هذا الشهر`}
       className={cn(
         frame,

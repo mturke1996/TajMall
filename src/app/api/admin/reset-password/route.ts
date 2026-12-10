@@ -48,7 +48,7 @@ export async function POST(req: Request) {
     const callerRole = normalizeRole(callerProfile?.role);
     if (callerRole !== 'owner') {
       return NextResponse.json(
-        { error: 'غير مصرّح — تعيين كلمة مرور حساب آخر للمالك (owner) فقط' },
+        { error: 'غير مصرّح: تعيين كلمة مرور حساب آخر للمالك (owner) فقط' },
         { status: 403 },
       );
     }
@@ -91,7 +91,7 @@ export async function POST(req: Request) {
     // otherwise take over the other's account silently. An owner who forgot it uses the emailed link.
     if (normalizeRole(targetProfile.role) === 'owner') {
       return NextResponse.json(
-        { error: 'لا تُعيَّن كلمة مرور حساب مالك من حساب آخر — يستخدم صاحبه «نسيت كلمة المرور» من صفحة الدخول' },
+        { error: 'لا تُعيَّن كلمة مرور حساب مالك من حساب آخر. يستخدم صاحبه «نسيت كلمة المرور» من صفحة الدخول.' },
         { status: 403 },
       );
     }
@@ -102,7 +102,7 @@ export async function POST(req: Request) {
     if (updateErr) {
       console.error('[admin/reset-password] auth call failed', { status: updateErr.status, code: updateErr.code });
       const msg = /weak|password/i.test(updateErr.message ?? '')
-        ? 'كلمة المرور مرفوضة — اختر كلمة أقوى'
+        ? 'كلمة المرور مرفوضة. اختر كلمة أقوى.'
         : 'تعذّر تعيين كلمة المرور';
       return NextResponse.json({ error: msg }, { status: 400 });
     }

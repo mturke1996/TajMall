@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import Link from 'next/link';
-import { BookOpen, FileText, IdCard, LayoutGrid, Receipt, Truck } from 'lucide-react';
+import { BookOpen, FileText, IdCard, LayoutGrid, Receipt } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Callout, SectionCard } from '@/components/people';
 import { ContactJournalsList, ContactTransactionsList } from '@/components/contacts/contact-ledger-panel';
@@ -48,7 +48,7 @@ type TabId = (typeof TAB_IDS)[number];
 /** The «التوريد» card of a supplier: what is supplied and under which meter or contract. */
 function SupplyCard({ contact }: { contact: ContactRow }) {
   return (
-    <SectionCard title="التوريد" icon={Truck} accent="amber">
+    <SectionCard title="التوريد">
       <FilledList items={supplyItems(contact)} />
     </SectionCard>
   );

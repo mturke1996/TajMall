@@ -61,11 +61,9 @@ export function BrandGlyph({
  */
 export function Logo({
   size = 'md',
-  showTagline = false,
   className,
 }: {
   size?: 'sm' | 'md' | 'lg';
-  showTagline?: boolean;
   className?: string;
 }) {
   const dim = size === 'sm' ? 30 : size === 'lg' ? 44 : 36;
@@ -73,14 +71,7 @@ export function Logo({
   return (
     <div className={cn('flex items-center gap-2.5', className)}>
       <BrandGlyph size={dim} priority={size !== 'sm'} />
-      <div className="flex min-w-0 flex-col leading-none">
-        <span className="text-[15px] font-semibold tracking-tight text-foreground">
-          {BRAND.name}
-        </span>
-        {showTagline && (
-          <span className="mt-1 text-[11px] text-muted-foreground">{BRAND.tagline}</span>
-        )}
-      </div>
+      <span className="min-w-0 text-[15px] font-semibold leading-none text-foreground">{BRAND.name}</span>
     </div>
   );
 }

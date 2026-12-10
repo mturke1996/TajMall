@@ -32,7 +32,7 @@ function updateErrorAr(raw: string | undefined): string {
   // is the character-set rule, which a 10+ character password can still break (that is a weak password,
   // not a short one)
   if (/should be at least|too short/i.test(t)) return 'كلمة المرور يجب أن تكون 10 أحرف على الأقل.';
-  if (/weak|at least one character/i.test(t)) return 'كلمة المرور ضعيفة — اختر كلمة أقوى.';
+  if (/weak|at least one character/i.test(t)) return 'كلمة المرور ضعيفة. اختر كلمة أقوى.';
   if (/session/i.test(t)) return LINK_EXPIRED;
   return 'تعذّر تحديث كلمة المرور.';
 }
@@ -133,7 +133,7 @@ export function ResetPasswordForm() {
           <KeyRound className="mx-auto h-8 w-8 text-ink-mute" aria-hidden />
           <h1 className="text-lg font-semibold">أنت مسجّل الدخول</h1>
           <p className="text-sm text-ink-mute">
-            لتغيير كلمة المرور وأنت داخل النظام استخدم صفحة الملف الشخصي — تُطلب فيها كلمة المرور الحالية.
+            لتغيير كلمة المرور وأنت داخل النظام استخدم صفحة الملف الشخصي، وتُطلب فيها كلمة المرور الحالية.
           </p>
           <Button asChild className="w-full">
             <Link href="/profile">فتح الملف الشخصي</Link>
@@ -168,7 +168,7 @@ export function ResetPasswordForm() {
             <Logo size="lg" />
             <div className="flex flex-col gap-1.5">
               <h1 className="text-[20px] font-semibold tracking-tight">كلمة مرور جديدة</h1>
-              <p className="text-[13px] text-ink-mute">اختر كلمة مرور قوية — لا حاجة للكلمة القديمة.</p>
+              <p className="text-[13px] text-ink-mute">اختر كلمة مرور قوية. لا حاجة للكلمة القديمة.</p>
             </div>
           </div>
 

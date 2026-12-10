@@ -237,7 +237,7 @@ function NewCorrespondenceContent() {
                 rows={10}
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
-                placeholder="اكتب فقرات المراسلة — كل فقرة في سطر جديد"
+                placeholder="اكتب فقرات المراسلة، كل فقرة في سطر جديد"
                 className="min-h-[200px] leading-relaxed"
               />
             </div>

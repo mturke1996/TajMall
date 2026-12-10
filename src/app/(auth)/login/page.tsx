@@ -92,11 +92,9 @@ function LoginCard() {
         <div className="flex flex-col items-center gap-5 text-center">
           <Logo size="lg" />
           <div className="flex flex-col gap-1.5">
-            <h1 className="text-[20px] font-semibold">
-              تسجيل الدخول إلى {BRAND.name}
-            </h1>
+            <h1 className="text-[20px] font-semibold">تسجيل الدخول</h1>
             <p className="text-[13px] leading-[1.6] text-ink-mute">
-              {BRAND.tagline} · {BRAND.region}
+              أدخل بريدك الإلكتروني وكلمة المرور.
             </p>
           </div>
         </div>
@@ -108,6 +106,7 @@ function LoginCard() {
               id="email"
               name="email"
               type="email"
+              dir="ltr"
               placeholder="example@tajmall.ly"
               autoComplete="email"
               required

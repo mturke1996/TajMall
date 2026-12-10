@@ -169,7 +169,7 @@ export default function UsersPage() {
         toast.error(body.error ?? 'تعذّر تعيين كلمة المرور');
         return;
       }
-      toast.success('تم تعيين كلمة المرور — أبلغ المستخدم بها');
+      toast.success('تم تعيين كلمة المرور. أبلغ المستخدم بها.');
       closeReset();
     } catch {
       toast.error('تعذّر الاتصال بالخادم');

@@ -61,7 +61,7 @@ const REPORT_CARDS: ReportCard[] = [
     group: 'books',
     titleAr: 'قيد الفترة المحاسبي',
     description:
-      'قيد ملخّص للفترة — مع تجميع الإيرادات معاً والمصاريف معاً',
+      'قيد ملخّص للفترة، مع تجميع الإيرادات معاً والمصاريف معاً',
     icon: FileSpreadsheet,
   },
   {
@@ -215,7 +215,7 @@ function ReportsHubContent() {
       <PageHeader
         eyebrow="المحاسبة والتقارير"
         title="مركز التقارير"
-        description={`اختر الفترة ثم افتح التقرير المناسب — الفترة الحالية: ${periodLabel}`}
+        description={`اختر الفترة ثم افتح التقرير المناسب. الفترة الحالية: ${periodLabel}`}
         actions={
           <Button size="sm" className="gap-1.5" asChild>
             <Link href={reportsHref('/reports/journal-month', period)}>
