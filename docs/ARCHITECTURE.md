@@ -50,14 +50,14 @@ Organization
 
 ## 4. Data access
 
-- **Prisma** for type-safe queries.
+- **Supabase JS** (PostgREST tables/views and RPC functions), always under RLS with the caller's session; no ORM.
 - **TanStack Query** for client-side caching and optimistic updates.
 - **Server Actions** for mutations where appropriate (forms, status changes).
 
 ## 5. Auth & RBAC
 
 - **Supabase Auth** issues the session (`auth.users`); we mirror to `users` table linked by `authUserId`.
-- **Middleware** at `src/middleware.ts` enforces session presence.
+- **Proxy** at `src/proxy.ts` (Next 16) runs `src/lib/supabase/middleware.ts`, which refreshes the session and enforces its presence.
 - **RBAC** evaluated per route — permission keys are flat strings (`revenue.create`, `journal.post`...) for fast lookups.
 - **Row Level Security** policies (defined in Supabase) scope all reads/writes to the requesting user's `organization_id`.
 

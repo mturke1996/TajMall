@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { keepPreviousData, useQuery, useQueries, useMutation, useQueryClient } from "@tanstack/react-query";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { toast } from "sonner";
-import { todayISODate } from "@/lib/utils";
+import { libyaDateParts, todayISODate } from "@/lib/utils";
 import { mqk } from "@/lib/db/mall-queries";
 import { invalidateMoneyQueries } from "@/lib/db/invalidate";
 import type {
@@ -372,15 +372,18 @@ export function useContacts(kind?: ContactKind, options?: { includeInactive?: bo
     queryKey: includeInactive ? [...qk.contacts(kind), "with-inactive"] : qk.contacts(kind),
     queryFn: async () => {
       const supabase = createSupabaseBrowserClient();
-      let q = supabase
-        .from("contacts")
-        .select(CONTACT_LIST_COLUMNS)
-        .order("name", { ascending: true });
-      if (!includeInactive) q = q.eq("is_active", true);
-      if (kind) q = q.eq("kind", kind);
-      const { data, error } = await q;
-      if (error) throw error;
-      return ((data as unknown as ContactRow[]) ?? []).map((c) => ({
+      // read page by page: PostgREST stops at 1000 rows, and a directory past that must not lose names silently
+      const data = await fetchAllPages<ContactRow>((from, to) => {
+        let q = supabase
+          .from("contacts")
+          .select(CONTACT_LIST_COLUMNS)
+          .order("name", { ascending: true })
+          .order("id", { ascending: true });
+        if (!includeInactive) q = q.eq("is_active", true);
+        if (kind) q = q.eq("kind", kind);
+        return q.range(from, to) as unknown as PromiseLike<{ data: ContactRow[] | null; error: unknown }>;
+      });
+      return data.map((c) => ({
         ...c,
         portal_token: null,
       }));
@@ -582,12 +585,14 @@ export function useTenantRentSummary() {
     queryKey: qk.tenantRentSummary,
     queryFn: async () => {
       const supabase = createSupabaseBrowserClient();
-      const { data, error } = await supabase
-        .from("tenant_rent_summary")
-        .select("*")
-        .order("name", { ascending: true });
-      if (error) throw error;
-      return (data as TenantRentSummary[]) ?? [];
+      return fetchAllPages<TenantRentSummary>((from, to) =>
+        supabase
+          .from("tenant_rent_summary")
+          .select("*")
+          .order("name", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to),
+      );
     },
   });
 }
@@ -634,6 +639,9 @@ export function useTenantRentSummaryForPeriod(monthKeys: string[]) {
   const isError = queries.some((q) => q.isError && q.data === undefined);
   const error = queries.find((q) => q.error && q.data === undefined)?.error ?? null;
 
+  // useQueries hands a new array on every render: the map is rebuilt only when a month's data actually changed
+  const monthsKey = monthKeys.join("|");
+  const stamps = queries.map((q) => q.dataUpdatedAt).join("|");
   const data = useMemo(() => {
     const rowsByMonth = new Map<string, TenantRentSummary[]>();
     if (!settled) return rowsByMonth;
@@ -641,7 +649,8 @@ export function useTenantRentSummaryForPeriod(monthKeys: string[]) {
       rowsByMonth.set(monthKeys[i], queries[i]?.data ?? []);
     }
     return rowsByMonth;
-  }, [monthKeys, queries, settled]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- monthsKey and stamps stand for monthKeys and queries
+  }, [monthsKey, stamps, settled]);
 
   return { data, isLoading, isError, error };
 }
@@ -663,12 +672,14 @@ export function useEmployeeSummary() {
     queryKey: qk.employeeSummary,
     queryFn: async () => {
       const supabase = createSupabaseBrowserClient();
-      const { data, error } = await supabase
-        .from("employee_summary")
-        .select("*")
-        .order("name", { ascending: true });
-      if (error) throw error;
-      return (data as EmployeeSummary[]) ?? [];
+      return fetchAllPages<EmployeeSummary>((from, to) =>
+        supabase
+          .from("employee_summary")
+          .select("*")
+          .order("name", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to),
+      );
     },
   });
 }
@@ -771,10 +782,25 @@ export function useRecordRentPayment() {
 const TX_SELECT =
   "*, category:categories(id,code,name_ar,kind,color), cashbox:cashboxes(id,code,name_ar,kind,bank_name), creator:profiles(id,full_name_ar,full_name), contact:contacts(id,name,kind,shop_number)";
 
-export function useTransactions(kind?: "REVENUE" | "EXPENSE", limit?: number) {
+export type TransactionsWindow = {
+  /** first business day included (YYYY-MM-DD, on tx_date) */
+  from?: string | null;
+  /** last business day included (YYYY-MM-DD, on tx_date) */
+  to?: string | null;
+  /** false keeps the query idle (a dialog that needs the full history only while it is open) */
+  enabled?: boolean;
+};
+
+export function useTransactions(kind?: "REVENUE" | "EXPENSE", limit?: number, range?: TransactionsWindow) {
+  const from = range?.from || null;
+  const to = range?.to || null;
   return useQuery<TransactionWithRelations[]>({
-    // the limit is part of the key: a page that asked for 80 rows must not hand them to one that wants all
-    queryKey: [...qk.transactions(kind), limit ?? "all"],
+    // the limit and the date window are part of the key: a page that asked for 80 rows, or for one year, must
+    // not hand them to one that wants everything. Without a window the key is the one it always was.
+    queryKey: from || to
+      ? [...qk.transactions(kind), limit ?? "all", { from, to }]
+      : [...qk.transactions(kind), limit ?? "all"],
+    enabled: range?.enabled ?? true,
     // raising the limit ("show older") keeps the rows on screen while the longer list loads; callers read
     // `isPlaceholderData` to know the rows are those of the previous, shorter limit
     placeholderData: limit != null ? keepPreviousData : undefined,
@@ -782,7 +808,7 @@ export function useTransactions(kind?: "REVENUE" | "EXPENSE", limit?: number) {
       const supabase = createSupabaseBrowserClient();
       const pageSize = limit != null ? Math.min(limit, 1000) : 1000;
       const all: TransactionWithRelations[] = [];
-      let from = 0;
+      let offset = 0;
 
       for (;;) {
         // ask only for the rows still missing, so a small limit never reads a full 1000-row page
@@ -792,8 +818,10 @@ export function useTransactions(kind?: "REVENUE" | "EXPENSE", limit?: number) {
           .select(TX_SELECT)
           .order("created_at", { ascending: false })
           .order("number", { ascending: false })
-          .range(from, from + size - 1);
+          .range(offset, offset + size - 1);
         if (kind) q = q.eq("kind", kind);
+        if (from) q = q.gte("tx_date", from);
+        if (to) q = q.lte("tx_date", to);
         const { data, error } = await q;
         if (error) throw error;
         const page = (data as unknown as TransactionWithRelations[]) ?? [];
@@ -802,7 +830,7 @@ export function useTransactions(kind?: "REVENUE" | "EXPENSE", limit?: number) {
           return all.slice(0, limit);
         }
         if (page.length < size) break;
-        from += size;
+        offset += size;
       }
 
       return all;
@@ -995,14 +1023,18 @@ export function useCreateTransaction() {
     mutationFn: async (input: NewTransactionInput) => {
       const supabase = createSupabaseBrowserClient();
       const { data: auth } = await supabase.auth.getUser();
+      // Manual charge allocations were a second call after the insert: when it failed the receipt stayed posted
+      // and a retry posted it again. No screen sends them any more; refuse them before anything is written.
       const { charge_allocations, auto_allocate_charges, ...rest } = input;
-      const manualAlloc = (charge_allocations?.length ?? 0) > 0;
+      if ((charge_allocations?.length ?? 0) > 0) {
+        throw new Error("توزيع القبض على مطالبات محددة غير مدعوم من هذه الشاشة.");
+      }
 
       const { data, error } = await supabase
         .from("transactions")
         .insert({
           ...rest,
-          auto_allocate_charges: manualAlloc ? false : (auto_allocate_charges ?? true),
+          auto_allocate_charges: auto_allocate_charges ?? true,
           status: "POSTED",
           posted_at: new Date().toISOString(),
           created_by: auth?.user?.id ?? null,
@@ -1011,18 +1043,9 @@ export function useCreateTransaction() {
         .single();
       if (error) throw error;
 
-      if (manualAlloc && data?.id) {
-        const { error: allocErr } = await supabase.rpc("apply_charge_allocations", {
-          p_transaction_id: data.id,
-          p_allocations: charge_allocations,
-        });
-        if (allocErr) throw allocErr;
-      }
-
       return data as unknown as TransactionWithRelations;
     },
-    // A failed allocation leaves the transaction posted, so refresh either way.
-    onSettled: () => invalidateMoneyQueries(qc),
+    onSuccess: () => invalidateMoneyQueries(qc),
   });
 }
 
@@ -1233,11 +1256,12 @@ const AR_MONTHS = [
 ];
 
 export function useDashboardStats() {
+  // this year in Libya; part of the key so the page left open over new year reads the new year
+  const year = libyaDateParts().year;
   return useQuery<DashboardStats>({
-    queryKey: qk.dashboardStats,
+    queryKey: [...qk.dashboardStats, year],
     queryFn: async () => {
       const supabase = createSupabaseBrowserClient();
-      const year = new Date().getFullYear();
 
       // This year's posted transactions with category info for breakdown — every row, not the first 1,000.
       const data = await fetchAllPages<unknown>(

@@ -1,4 +1,3 @@
-// @ts-nocheck — react-pdf JSX styles; runtime-validated by rendering the document
 import React from 'react';
 import { Document, Text, View } from '@react-pdf/renderer';
 import { ReportPage } from './ReportShell';

@@ -6,7 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { ArrowUpFromLine, Receipt, Wallet, Hash, SlidersHorizontal } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui/button';
-import { DataToolbar, type DateRangePreset, datePresetLabel, isInDatePreset } from '@/components/data/toolbar';
+import { DataToolbar, type DateRangePreset, datePresetLabel, datePresetWindow, isInDatePreset } from '@/components/data/toolbar';
 import { exportTransactionsCsv, filterTransactions } from '@/lib/transactions-filter';
 import { TransactionsTable } from '@/components/data/transactions-table';
 import { Stat } from '@/components/dashboard/stat';
@@ -44,12 +44,17 @@ const CategoryBreakdown = dynamic(
 export default function ExpensesPage() {
   const highlightId = useSearchParams().get('highlight');
   const [query, setQuery] = useState('');
-  const [datePreset, setDatePreset] = useState<DateRangePreset>('all');
+  const [datePreset, setDatePreset] = useState<DateRangePreset>(() => (highlightId ? 'all' : 'this_year')); // a linked row may be older than this year
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('ALL');
   const [pdfModalOpen, setPdfModalOpen] = useState(false);
 
 
-  const { data, isLoading, isError, error, refetch } = useTransactions('EXPENSE');
+  // the date filter is read by the database: a year of rows, not the whole history, on every refresh
+  const dateWindow = datePresetWindow(datePreset);
+  const { data, isLoading, isError, error, refetch } = useTransactions('EXPENSE', undefined, dateWindow ?? undefined);
+  // the advanced PDF dialog picks its own period, so it reads the full history, and only while it is open
+  const { data: allData } = useTransactions('EXPENSE', undefined, { enabled: pdfModalOpen });
+  const allRows = useMemo(() => allData ?? [], [allData]);
   // a failed first load is not an empty ledger: show the failure, never zeros (a failed background refetch keeps its rows)
   const failed = isError && !data;
   const { data: categories = [] } = useCategories('EXPENSE');
@@ -112,7 +117,7 @@ export default function ExpensesPage() {
               size="sm"
               onClick={() => setPdfModalOpen(true)}
               className="min-h-11 touch-manipulation gap-1.5 sm:min-h-9"
-              disabled={rows.length === 0}
+              disabled={isLoading || failed}
             >
               <SlidersHorizontal className="h-4 w-4" />
               خيارات تقرير PDF المتقدمة
@@ -242,6 +247,7 @@ export default function ExpensesPage() {
           highlightId={highlightId}
           isFiltered={Boolean(query.trim()) || datePreset !== 'all' || selectedCategoryId !== 'ALL'}
           tableId="expenses"
+          resetKey={`${datePreset}|${selectedCategoryId}|${query.trim()}`}
         />
       </div>
 
@@ -251,7 +257,7 @@ export default function ExpensesPage() {
         open={pdfModalOpen}
         onOpenChange={setPdfModalOpen}
         categories={categories}
-        transactions={rows}
+        transactions={allRows}
         defaultCategoryId={selectedCategoryId}
       />
     </>

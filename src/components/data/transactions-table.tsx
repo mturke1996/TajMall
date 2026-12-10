@@ -56,6 +56,7 @@ export function TransactionsTable({
   tableId = 'transactions',
   error,
   onRetry,
+  resetKey,
 }: {
   rows?: TransactionWithRelations[];
   loading?: boolean;
@@ -70,6 +71,8 @@ export function TransactionsTable({
   /** The load failed and there are no rows to show — say so instead of an empty ledger. */
   error?: unknown;
   onRetry?: () => void;
+  /** Changes with the page's filters, so a new search or date range starts from the first page. */
+  resetKey?: string | number;
 }) {
   const data = rows ?? [];
   const del = useDeleteTransaction();
@@ -283,6 +286,7 @@ export function TransactionsTable({
           getRowId={(r) => r.id}
           loading={loading}
           isFiltered={isFiltered}
+          resetKey={resetKey}
           initialSorting={[{ id: 'tx_date', desc: true }]}
           highlightId={highlightId}
           rowDomId={(r) => transactionHighlightDomId(r.id)}

@@ -1,4 +1,3 @@
-// @ts-nocheck
 /**
  * إيصال دفعة — الورقة التي يحتفظ بها الدافع (مستأجر أو غيره) بعد ترحيل المعاملة.
  * ما يُكتب عليه يأتي كله من src/lib/payment-receipt.ts؛ هنا الرسم فقط.
@@ -103,13 +102,16 @@ const DENSE_FROM = 6;
 const TIGHT_FROM = 5;
 
 type ColumnKey = 'month' | 'status' | 'value' | 'before' | 'paid' | 'remaining';
+type ReceiptColumn = { key: ColumnKey; label: string; weight: number; width: string };
+type Fact = { label: string; value: string };
+const isPresent = <T,>(v: T | null | undefined | false): v is T => v != null && v !== false;
 
 /** the columns a receipt needs: a rebuilt-from-history one knows only the amount, a live one knows the whole month */
-function columnsFor(lines: ReceiptLine[]): { key: ColumnKey; label: string; weight: number }[] {
+function columnsFor(lines: ReceiptLine[]): ReceiptColumn[] {
   const hasValue = lines.some((l) => l.value != null);
   const hasBefore = lines.some((l) => l.paidBefore > 0);
   const hasRemaining = lines.some((l) => l.remaining != null);
-  const cols: { key: ColumnKey; label: string; weight: number }[] = [
+  const cols: Omit<ReceiptColumn, 'width'>[] = [
     { key: 'month', label: 'الشهر', weight: 28 },
     { key: 'status', label: 'الحالة', weight: 13 },
   ];
@@ -139,7 +141,7 @@ function MonthsTable({ receipt, children }: { receipt: PaymentReceipt; children?
     ? receipt.lines.reduce((sum, l) => sum + (l.remaining ?? 0), 0)
     : null;
 
-  const cell = (col, line: ReceiptLine) => {
+  const cell = (col: ReceiptColumn, line: ReceiptLine) => {
     const box = { width: col.width };
     switch (col.key) {
       case 'month':
@@ -249,15 +251,15 @@ function Balance({ receipt }: { receipt: PaymentReceipt }) {
 export function PaymentReceiptPDF({ receipt }: { receipt: PaymentReceipt }) {
   const isRent = receipt.kind === 'rent';
   // wide facts get a row each; the short ones share rows two by two
-  const wide = [
+  const wide: Fact[] = [
     !isRent && receipt.category ? { label: 'البند', value: receipt.category } : null,
     receipt.purpose ? { label: 'البيان', value: receipt.purpose } : null,
-  ].filter(Boolean);
-  const short = [
+  ].filter(isPresent);
+  const short: Fact[] = [
     receipt.source ? { label: receipt.sourceLabel, value: receipt.source } : null,
     receipt.methodDetail ? { label: 'بيانات الصك', value: receipt.methodDetail } : null,
     receipt.reference ? { label: 'المرجع', value: receipt.reference } : null,
-  ].filter(Boolean);
+  ].filter(isPresent);
   const factRows = [...wide.map((f) => [f]), ...Array.from({ length: Math.ceil(short.length / 2) }, (_, i) => short.slice(i * 2, i * 2 + 2))];
 
   const tight = receipt.lines.length >= TIGHT_FROM;
@@ -296,7 +298,7 @@ export function PaymentReceiptPDF({ receipt }: { receipt: PaymentReceipt }) {
       metaCells={[
         receipt.number ? { label: 'رقم الإيصال', value: receipt.number } : null,
         { label: 'طريقة الدفع', value: receipt.methodLabel },
-      ].filter(Boolean)}
+      ].filter(isPresent)}
     >
       <View style={[s.hero, tight ? s.heroTight : {}]} wrap={false}>
         <View style={s.heroPayer}>

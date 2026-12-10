@@ -28,7 +28,16 @@ const signed = (t: TransactionWithRelations) => (t.kind === 'EXPENSE' ? -1 : 1) 
  * general transactions table, minus the contact itself (every row is theirs). Sorting, column choice, repeat
  * and delete work as there. The net in the footer counts only posted and reconciled rows.
  */
-export function MovementsTable({ rows, isFiltered }: { rows: TransactionWithRelations[]; isFiltered: boolean }) {
+export function MovementsTable({
+  rows,
+  isFiltered,
+  resetKey,
+}: {
+  rows: TransactionWithRelations[];
+  isFiltered: boolean;
+  /** Changes with the search and side filters, so a new filter starts from the first page. */
+  resetKey?: string;
+}) {
   const { can } = usePermission();
   const { repeat } = useRepeatTransaction();
   const del = useDeleteTransaction();
@@ -182,6 +191,7 @@ export function MovementsTable({ rows, isFiltered }: { rows: TransactionWithRela
         tableId="contact-movements"
         caption="حركات الجهة"
         data={rows}
+        resetKey={resetKey}
         columns={columns}
         getRowId={(r) => r.id}
         isFiltered={isFiltered}

@@ -181,6 +181,18 @@ BEGIN
 END;
 $$;
 
+-- Replay guard (added 2026-12): 022/023 declared record_rent_payment RETURNS uuid, and CREATE OR REPLACE cannot
+-- change a return type, so a fresh database failed here. Drop the old uuid-returning version first; the grant
+-- below is re-issued. A database where this already returns jsonb (production) is untouched.
+DO $replay$
+BEGIN
+  IF to_regprocedure('public.record_rent_payment(uuid,numeric,date,uuid,text,text[],text)') IS NOT NULL
+     AND (SELECT prorettype FROM pg_proc
+          WHERE oid = to_regprocedure('public.record_rent_payment(uuid,numeric,date,uuid,text,text[],text)')) = 'uuid'::regtype THEN
+    DROP FUNCTION public.record_rent_payment(uuid, numeric, date, uuid, text, text[], text);
+  END IF;
+END $replay$;
+
 CREATE OR REPLACE FUNCTION public.record_rent_payment(
   tenant_id uuid,
   amount numeric,

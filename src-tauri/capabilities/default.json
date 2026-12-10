@@ -1,17 +1,17 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Desktop shell + cold backup IPC for the hosted Fluxen UI",
-  "windows": ["main"],
+  "description": "Desktop shell + cold backup IPC for the hosted Taj Mall UI (production origin only; localhost is added in debug builds from capabilities-dev/)",
+  "windows": [
+    "main"
+  ],
   "remote": {
     "urls": [
       "https://taj-mall-nu.vercel.app",
-      "https://taj-mall-nu.vercel.app/*",
-      "http://localhost:3000",
-      "http://localhost:3000/*",
-      "http://127.0.0.1:3000",
-      "http://127.0.0.1:3000/*"
+      "https://taj-mall-nu.vercel.app/*"
     ]
   },
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:default"
+  ]
 }

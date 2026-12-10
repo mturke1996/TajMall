@@ -14,9 +14,11 @@ import {
   useEmployeeAdjustments,
   useEmployeeAdvances,
   useEmployeePayrollLines,
+  useEmployeePayrollPayments,
   useEmployeeSalaryStructures,
 } from '@/lib/db/payroll-queries';
 import { buildEmployeeKpis, buildTimeline, employeeStatus, outstandingLinesOf } from '@/lib/employees/employee-profile';
+import { buildEmployeeStatement } from '@/lib/employees/salary-flow';
 import { annualLine, fileAlerts, leavePowers } from '@/lib/leave';
 import { usePermission } from '@/lib/supabase/use-permission';
 import { todayISODate } from '@/lib/utils';
@@ -56,6 +58,9 @@ export function useEmployeeProfile(id: string) {
   const leaves = useEmployeeLeaveRequests(id, canManage);
   const balance = useLeaveBalance(id, year, canManage);
   const onLeave = useEmployeesOnLeave(undefined, !roleLoading && powers.canSeeOnLeave);
+  const postedLineIds = useMemo(() => (lines.data ?? []).filter((l) => l.run_status === 'POSTED').map((l) => l.id), [lines.data]);
+  // the statement needs the salary breakdown (the advance instalment) and the advances: managers only
+  const payments = useEmployeePayrollPayments(canManage && lines.isSuccess ? id : null, postedLineIds);
 
   const structureRows = structures.data;
   const lineRows = lines.data;
@@ -98,6 +103,12 @@ export function useEmployeeProfile(id: string) {
     today,
   });
 
+  const paymentRows = payments.data;
+  const statement = useMemo(
+    () => buildEmployeeStatement({ lines: lineRows ?? [], payments: paymentRows ?? [], advances: advanceRows ?? [] }),
+    [lineRows, paymentRows, advanceRows],
+  );
+
   const annual = annualLine(balance.data ?? []);
   const outstanding = useMemo(() => outstandingLinesOf(lineRows ?? []), [lineRows]);
 
@@ -127,6 +138,7 @@ export function useEmployeeProfile(id: string) {
     outstanding,
     kpis,
     timeline,
+    statement,
     status,
     alerts: fileAlerts(detailsRow, today),
     parts: {
@@ -134,6 +146,7 @@ export function useEmployeeProfile(id: string) {
       lines: partOf(lines, canManage || canPay, isPayrollSchemaMissing),
       adjustments: partOf(adjustments, canManage, isPayrollSchemaMissing),
       advances: partOf(advances, canManage, isPayrollSchemaMissing),
+      payments: partOf(payments, canManage, isPayrollSchemaMissing),
       details: partOf(details, canManage, isLeaveSchemaMissing),
       leaves: partOf(leaves, canManage, isLeaveSchemaMissing),
       balance: partOf(balance, canManage, isLeaveSchemaMissing),

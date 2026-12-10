@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { invalidateMoneyQueries } from '@/lib/db/invalidate';
 import { friendlyError } from '@/lib/user-messages';
 import { buildIlikeOrFilter } from '@/lib/supabase/postgrest-filter';
+import { fetchAllPages, fetchInChunks } from '@/lib/db/fetch-all';
 
 // ── Query Keys ───────────────────────────────────────────────────
 export const qk = {
@@ -156,30 +157,43 @@ export function useJournalEntries(filters?: {
 
       if (!rpcMissing) throw error;
 
-      let q = supabase
-        .from('journal_entries_with_totals')
-        .select('*')
-        .order('entry_date', { ascending: false })
-        .order('number', { ascending: false })
-        .limit(limit);
-
-      if (status) q = q.eq('status', status);
       const searchFilter = buildIlikeOrFilter(['reference', 'description'], search);
-      if (searchFilter) q = q.or(searchFilter);
+      const entriesQuery = () => {
+        let q = supabase
+          .from('journal_entries_with_totals')
+          .select('*')
+          .order('entry_date', { ascending: false })
+          .order('number', { ascending: false })
+          .limit(limit);
+        if (status) q = q.eq('status', status);
+        if (searchFilter) q = q.or(searchFilter);
+        return q;
+      };
 
       if (contactId || cashboxId) {
-        let lineQ = supabase.from('journal_lines').select('journal_id');
-        if (contactId) lineQ = lineQ.eq('contact_id', contactId);
-        if (cashboxId) lineQ = lineQ.eq('cashbox_id', cashboxId);
-
-        const { data: lineRows, error: lineErr } = await lineQ;
-        if (lineErr) throw lineErr;
-        const matchingIds = Array.from(new Set((lineRows ?? []).map((r) => r.journal_id as string)));
+        // every matching line, page by page: a party or cash box with more than 1000 lines must not lose entries
+        const lineRows = await fetchAllPages<{ journal_id: string }>((from, to) => {
+          let lineQ = supabase
+            .from('journal_lines')
+            .select('journal_id')
+            .order('journal_id', { ascending: true })
+            .order('id', { ascending: true });
+          if (contactId) lineQ = lineQ.eq('contact_id', contactId);
+          if (cashboxId) lineQ = lineQ.eq('cashbox_id', cashboxId);
+          return lineQ.range(from, to);
+        });
+        const matchingIds = Array.from(new Set(lineRows.map((r) => r.journal_id)));
         if (matchingIds.length === 0) return [];
-        q = q.in('id', matchingIds);
+        // the id list is sent in chunks (a URL has a length limit), then merged back into one newest-first list
+        const rows = await fetchInChunks<JournalEntryRow>(matchingIds, (chunk) =>
+          entriesQuery().in('id', chunk) as unknown as PromiseLike<{ data: JournalEntryRow[] | null; error: unknown }>,
+        );
+        return rows
+          .sort((a, b) => b.entry_date.localeCompare(a.entry_date) || Number(b.number) - Number(a.number))
+          .slice(0, limit);
       }
 
-      const { data: rows, error: viewError } = await q;
+      const { data: rows, error: viewError } = await entriesQuery();
       if (viewError) throw viewError;
 
       return (rows as JournalEntryRow[]) ?? [];
@@ -204,7 +218,8 @@ export function useJournalEntriesForPeriod(filters: {
   const enabled = filters.enabled !== false && !!filters.startDate && !!filters.endDate;
 
   return useQuery<JournalEntryRow[]>({
-    queryKey: qk.journalEntriesPeriod(filters.startDate, filters.endDate, status),
+    // the limit is part of the key: a capped read must not be handed to a screen that wants the whole period
+    queryKey: [...qk.journalEntriesPeriod(filters.startDate, filters.endDate, status), filters.limit ?? 'all'],
     enabled,
     queryFn: async () => {
       const supabase = createSupabaseBrowserClient();

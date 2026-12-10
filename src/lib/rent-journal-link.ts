@@ -1,8 +1,12 @@
-import { chargeBelongsToTenant } from '@/lib/rent-calendar-from-charges';
+import { chargeBelongsToTenant, chargeIsMorePaid } from '@/lib/rent-calendar-from-charges';
 import { formatMonthLabelAr } from '@/lib/rent-months';
 import type { TenantChargeWithRelations } from '@/lib/db/types';
 import type { JournalEntryRow } from '@/lib/db/journal-queries';
 
+/**
+ * The tenant's RENT charge for each month. Two charges for one month (a duplicate) keep the one that says more has
+ * been paid, the same choice the rent calendar makes (chargeIsMorePaid), not whichever came last.
+ */
 export function rentChargesByMonth(
   charges: TenantChargeWithRelations[],
   tenantId: string,
@@ -11,7 +15,8 @@ export function rentChargesByMonth(
   for (const c of charges) {
     if (c.type !== 'RENT' || !chargeBelongsToTenant(c, tenantId) || !c.due_date) continue;
     const key = c.due_date.slice(0, 7);
-    map.set(key, c);
+    const existing = map.get(key);
+    if (!existing || chargeIsMorePaid(c, existing)) map.set(key, c);
   }
   return map;
 }

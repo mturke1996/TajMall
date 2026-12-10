@@ -14,6 +14,7 @@ import {
   Search,
   Building2,
   Calendar,
+  CalendarOff,
   Clock,
   ArrowDownLeft,
   SlidersHorizontal,
@@ -64,6 +65,7 @@ import {
   PERIOD_JOURNAL_TYPE_EXPENSE,
   PERIOD_JOURNAL_MODE_CASH_COLLECTIONS,
   buildPeriodCashCollectionsSummary,
+  type PeriodCashCollectionItem,
   type PeriodJournalEntryModel,
 } from '@/lib/period-journal-entry';
 import {
@@ -125,6 +127,31 @@ const VIEW_MODE_OPTIONS: Array<{
   },
 ];
 
+/** Where a collection's rent month falls against the month it came in (GENERAL: its description names none). */
+type CollectionStatus = PeriodCashCollectionItem['target_month_status'];
+
+/** The table's filter: all collections or one bucket. `shortLabel` is what a phone shows. */
+const COLLECTION_STATUS_FILTERS: Array<{
+  value: 'ALL' | CollectionStatus;
+  label: string;
+  shortLabel: string;
+  activeClass: string;
+}> = [
+  { value: 'ALL', label: 'الكل', shortLabel: 'الكل', activeClass: 'bg-card text-foreground' },
+  { value: 'PRIOR', label: '⏳ شهور سابقة', shortLabel: 'سابقة', activeClass: 'bg-warning-soft text-warning-ink' },
+  { value: 'CURRENT', label: 'الشهر الحالي', shortLabel: 'الحالي', activeClass: 'bg-success-soft text-success-ink' },
+  { value: 'FUTURE', label: 'مقدم', shortLabel: 'مقدم', activeClass: 'bg-info-soft text-info-ink' },
+  { value: 'GENERAL', label: 'بدون شهر محدد', shortLabel: 'بلا شهر', activeClass: 'bg-card text-ink-soft' },
+];
+
+/** The «نوع التحصيل» column of the CSV export. */
+const COLLECTION_STATUS_CSV: Record<CollectionStatus, string> = {
+  PRIOR: 'مستحق سابق (متأخرات)',
+  CURRENT: 'الشهر الحالي',
+  FUTURE: 'إيجار مقدم',
+  GENERAL: 'بدون شهر محدد',
+};
+
 function isViewMode(value: string): value is ViewMode {
   return VIEW_MODE_OPTIONS.some((o) => o.value === value);
 }
@@ -171,24 +198,25 @@ function JournalMonthContent() {
 
   const { data: categories = [], isLoading: categoriesLoading } = useCategories();
   const { data: cashboxes = [] } = useCashboxes();
+  const [pdfModalOpen, setPdfModalOpen] = useState(false);
+  // the collections tab reads only the period on screen; the PDF dialog picks its own period, so it reads the
+  // full history, and only while it is open
+  const { startDate: windowStart, endDate: windowEnd } = reportPeriodDateRange(period);
   const {
-    data: allTransactions = [],
+    data: periodTransactions = [],
     isLoading: transactionsLoading,
     isError: transactionsError,
     error: transactionsErr,
-  } = useTransactions();
-  // One download serves the PDF dialog and the collections tab; a second REVENUE-only query
-  // paged through the whole transactions table again.
+  } = useTransactions(undefined, undefined, { from: windowStart, to: windowEnd });
+  const { data: allTransactions = [] } = useTransactions(undefined, undefined, { enabled: pdfModalOpen });
   const revenueTransactions = useMemo(
-    () => allTransactions.filter((t) => t.kind === 'REVENUE'),
-    [allTransactions],
+    () => periodTransactions.filter((t) => t.kind === 'REVENUE'),
+    [periodTransactions],
   );
-
-  const [pdfModalOpen, setPdfModalOpen] = useState(false);
 
   // Search & Status filters for Cash Collections Mode
   const [collectionSearch, setCollectionSearch] = useState('');
-  const [collectionStatusFilter, setCollectionStatusFilter] = useState<'ALL' | 'PRIOR' | 'CURRENT' | 'FUTURE'>('ALL');
+  const [collectionStatusFilter, setCollectionStatusFilter] = useState<'ALL' | CollectionStatus>('ALL');
   const [collectionBankFilter, setCollectionBankFilter] = useState<string>('ALL');
 
 
@@ -451,12 +479,9 @@ function JournalMonthContent() {
     return cashCollectionsSummary.items.map((it) => [
       it.number,
       it.tx_date,
-      it.target_rent_month || 'الشهر الحالي',
-      it.target_month_status === 'PRIOR'
-        ? 'مستحق سابق (متأخرات)'
-        : it.target_month_status === 'FUTURE'
-          ? 'إيجار مقدم'
-          : 'الشهر الحالي',
+      // a collection whose description names no month (GENERAL) has no rent month to print
+      it.target_rent_month ?? '—',
+      COLLECTION_STATUS_CSV[it.target_month_status],
       it.contact_name
         ? `${it.contact_name}${it.shop_number ? ` (${it.shop_number})` : ''}`
         : '—',
@@ -665,7 +690,7 @@ function JournalMonthContent() {
               </Tabs>
               <p className="text-[11px] text-muted-foreground leading-relaxed">
                 {isCashCollectionsView
-                  ? 'يعرض جميع الإيرادات والتحصيلات المقبوضة فعلياً خلال هذه الفترة (بتاريخ التسجيل) مع فرز ما يخص شهور سابقة (مثل إيجار مايو المسجل في يوليو) أو مقدماً أو لنفس الشهر.'
+                  ? 'يعرض جميع الإيرادات والتحصيلات المقبوضة فعلياً خلال هذه الفترة (بتاريخ التسجيل) مع فرز ما يخص شهور سابقة (مثل إيجار مايو المسجل في يوليو) أو مقدماً أو لنفس الشهر، وما لا يذكر بيانه شهراً.'
                   : isGroupedTypeView
                     ? 'يجمع كل بنود الإيراد في صف واحد وكل بنود المصروف في صف واحد مع أطراف الخزينة.'
                     : isTypeAggregateView
@@ -762,9 +787,9 @@ function JournalMonthContent() {
               </Badge>
             </div>
 
-            {/* 4 Stat Cards */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <Card className="border-success/30 bg-success-soft/30">
+            {/* The total, then its four parts (2×2 on a phone): every collection is in exactly one, so they add up to it */}
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 xl:grid-cols-5">
+              <Card className="col-span-2 border-success/30 bg-success-soft/30 lg:col-span-4 xl:col-span-1">
                 <CardContent className="p-4 space-y-1">
                   <p className="text-xs font-semibold text-success-ink">
                     إجمالي المحصل في الفترة
@@ -825,6 +850,23 @@ function JournalMonthContent() {
                   </p>
                   <p className="text-[11px] text-muted-foreground">
                     {cashCollectionsSummary.futurePeriodCount} قيد مقدم
+                  </p>
+                </CardContent>
+              </Card>
+
+              <Card className="border-border bg-canvas-sunken/40">
+                <CardContent className="p-4 space-y-1">
+                  <div className="flex items-center gap-1.5 text-ink-soft">
+                    <CalendarOff className="h-3.5 w-3.5" />
+                    <p className="text-xs font-semibold">
+                      تحصيلات بدون شهر محدد
+                    </p>
+                  </div>
+                  <p className="text-lg font-bold text-foreground font-mono">
+                    {formatMoney(cashCollectionsSummary.generalAmount, 'LYD')}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {cashCollectionsSummary.generalCount} قيد لا يذكر بيانه شهراً
                   </p>
                 </CardContent>
               </Card>
@@ -905,9 +947,9 @@ function JournalMonthContent() {
               </Card>
             </div>
 
-            {/* Filter & Search Bar for Table */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 bg-card border rounded-xl p-3">
-              <div className="relative w-full sm:w-72">
+            {/* Filter & Search Bar for Table — the search sits above the filters until one line holds both */}
+            <div className="flex flex-col xl:flex-row items-center justify-between gap-2.5 bg-card border rounded-xl p-3">
+              <div className="relative w-full xl:w-72">
                 <Search className="absolute inset-e-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
                 <Input
                   value={collectionSearch}
@@ -917,56 +959,39 @@ function JournalMonthContent() {
                 />
               </div>
 
-              <div className="flex items-center gap-2 w-full sm:w-auto flex-wrap">
-                <div className="flex items-center gap-1 bg-canvas-sunken p-0.5 rounded-lg border">
-                  <button
-                    type="button"
-                    onClick={() => setCollectionStatusFilter('ALL')}
-                    className={cn(
-                      'px-2.5 py-1 text-xs rounded-md font-medium transition-colors',
-                      collectionStatusFilter === 'ALL'
-                        ? 'bg-card text-foreground font-semibold'
-                        : 'text-muted-foreground hover:text-foreground'
-                    )}
-                  >
-                    الكل
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCollectionStatusFilter('PRIOR')}
-                    className={cn(
-                      'px-2.5 py-1 text-xs rounded-md font-medium transition-colors',
-                      collectionStatusFilter === 'PRIOR'
-                        ? 'bg-warning-soft text-warning-ink font-semibold'
-                        : 'text-muted-foreground hover:text-foreground'
-                    )}
-                  >
-                    ⏳ شهور سابقة
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCollectionStatusFilter('CURRENT')}
-                    className={cn(
-                      'px-2.5 py-1 text-xs rounded-md font-medium transition-colors',
-                      collectionStatusFilter === 'CURRENT'
-                        ? 'bg-success-soft text-success-ink font-semibold'
-                        : 'text-muted-foreground hover:text-foreground'
-                    )}
-                  >
-                    الشهر الحالي
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCollectionStatusFilter('FUTURE')}
-                    className={cn(
-                      'px-2.5 py-1 text-xs rounded-md font-medium transition-colors',
-                      collectionStatusFilter === 'FUTURE'
-                        ? 'bg-info-soft text-info-ink font-semibold'
-                        : 'text-muted-foreground hover:text-foreground'
-                    )}
-                  >
-                    مقدم
-                  </button>
+              <div className="flex items-center gap-2 w-full xl:w-auto flex-wrap">
+                {/* five choices: on a narrow phone they wrap to a second line rather than run off the screen */}
+                <div
+                  role="group"
+                  aria-label="شهر الاستحقاق"
+                  className="flex flex-wrap items-center gap-1 bg-canvas-sunken p-0.5 rounded-lg border"
+                >
+                  {COLLECTION_STATUS_FILTERS.map((f) => {
+                    const active = collectionStatusFilter === f.value;
+                    return (
+                      <button
+                        key={f.value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setCollectionStatusFilter(f.value)}
+                        className={cn(
+                          'whitespace-nowrap px-2.5 py-1 text-xs rounded-md font-medium transition-colors',
+                          active
+                            ? cn(f.activeClass, 'font-semibold')
+                            : 'text-muted-foreground hover:text-foreground'
+                        )}
+                      >
+                        {f.shortLabel === f.label ? (
+                          f.label
+                        ) : (
+                          <>
+                            <span className="sm:hidden">{f.shortLabel}</span>
+                            <span className="hidden sm:inline">{f.label}</span>
+                          </>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
 
                 <Select
@@ -1042,6 +1067,10 @@ function JournalMonthContent() {
                               ) : it.target_month_status === 'FUTURE' ? (
                                 <Badge variant="outline" className="bg-info-soft text-info-ink border-info-line text-[11px] font-medium gap-1">
                                   <span>{it.target_rent_month || 'مقدم'}</span>
+                                </Badge>
+                              ) : it.target_month_status === 'GENERAL' ? (
+                                <Badge variant="outline" className="bg-canvas-sunken text-ink-soft border-border text-[11px] font-medium gap-1">
+                                  <span>بدون شهر محدد</span>
                                 </Badge>
                               ) : (
                                 <Badge variant="outline" className="bg-success-soft text-success-ink border-success-line text-[11px] font-medium gap-1">

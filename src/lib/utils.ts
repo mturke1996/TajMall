@@ -105,7 +105,7 @@ export function todayISODate(d?: Date) {
 
 /** الخزينة النقدية أولاً حتى لا يُرحَّل النقد إلى مصرف بالخطأ. */
 export function preferredCashboxId<T extends { id: string; kind: string; code?: string | null }>(
-  boxes: T[],
+  boxes: readonly T[],
 ): string {
   if (!boxes.length) return '';
   const cash =
@@ -165,10 +165,34 @@ export function formatMoney(
 export const AMOUNT_INPUT_MAX = 999_999_999_999.999;
 
 /**
- * A typed amount in dinars: accepts Arabic-Indic digits (١٥٠٫٥), the Arabic decimal mark, and thousands
- * separators ("1,250.5", "1،250", "1٬250"). Direction marks that come with text copied from a screen are ignored.
- * Returns NaN for anything that is not a plain amount with at most 3 decimals or that exceeds
- * AMOUNT_INPUT_MAX, and 0 for an empty field.
+ * The tolerance for comparing two amounts of money. Dinars carry 3 decimals (the dirham, 0.001), so two amounts
+ * that differ by less than half a dirham are the same amount and only differ by binary drift (0.1 + 0.2).
+ * A wider tolerance (0.01) would call 1000.000 and 1000.009 equal, i.e. hide nine dirhams.
+ */
+export const MONEY_EPSILON = 0.0005;
+
+/** An amount rounded to the dirham (3 decimals), half away from zero. */
+export function roundMoney(n: number): number {
+  if (!Number.isFinite(n)) return n;
+  const r = Math.round(Math.abs(n) * 1000) / 1000;
+  return n < 0 ? -r : r;
+}
+
+/**
+ * A typed amount in dinars. Accepts Arabic-Indic and Persian digits (١٥٠٫٥), the Arabic decimal mark «٫», the
+ * Arabic thousands mark «٬», the Arabic comma «،» (read like «,»), spaces between groups, and direction marks
+ * that come with text copied from a screen. Returns NaN for anything that is not a plain amount with at most 3
+ * decimals or that exceeds AMOUNT_INPUT_MAX, and 0 for an empty field.
+ *
+ * Separators, one rule with no guessing:
+ *   - «.» and «٫» are always the decimal mark;
+ *   - «,» (or «،») groups thousands when every group after it has exactly 3 digits and the first group has 1-3
+ *     digits not starting with 0: "1,250" = 1250, "12,345,678.5" = 12345678.5;
+ *   - otherwise a single «,» followed by 1-2 digits is the decimal mark: "1,25" = 1.25, "150,5" = 150.5;
+ *     and "0,125" = 0.125 (a leading 0 cannot start a thousands group);
+ *   - with a «.» present, «,» can only be a thousands separator: "1.250,5" is refused;
+ *   - «٬» is only ever a thousands separator, so it must group in 3s: "1٬250" = 1250, "1٬5" is refused;
+ *   - anything else is refused: "1,2,3", "1234,567", "1,2345".
  */
 export function parseAmountInput(raw: string): number {
   let s = String(raw ?? '')
@@ -176,12 +200,17 @@ export function parseAmountInput(raw: string): number {
     .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
     .replace(/٫/g, '.')
-    .replace(/[٬\s ]/g, '')
-    .replace(/،/g, ',')
-    .trim();
+    .replace(/[\s\u00a0\u202f]/g, '')
+    .replace(/،/g, ',');
   if (s === '') return 0;
-  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, '');
-  else if (/^\d+,\d{1,3}$/.test(s)) s = s.replace(',', '.');
+  const arabicThousands = s.includes('٬');
+  s = s.replace(/٬/g, ',');
+  if (s.includes(',')) {
+    if (/^[1-9]\d{0,2}(,\d{3})+(\.\d{1,3})?$/.test(s)) s = s.replace(/,/g, '');
+    else if (!arabicThousands && /^\d+,\d{1,2}$/.test(s)) s = s.replace(',', '.');
+    else if (!arabicThousands && /^0,\d{3}$/.test(s)) s = s.replace(',', '.');
+    else return NaN;
+  }
   if (!/^\d+(\.\d{1,3})?$/.test(s) && !/^\.\d{1,3}$/.test(s)) return NaN;
   const n = Number(s);
   return n > AMOUNT_INPUT_MAX ? NaN : n;

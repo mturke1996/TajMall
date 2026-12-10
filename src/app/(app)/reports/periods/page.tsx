@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { CalendarRange, Plus, Lock, Unlock, Loader2, RefreshCw, SearchCheck, ListChecks } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui/button';
@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatDate, formatMoney } from '@/lib/utils';
+import { formatDate, formatMoney, libyaDateParts } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import {
   useFiscalPeriods,
@@ -46,9 +46,11 @@ export default function FiscalPeriodsPage() {
   const [newEnd, setNewEnd] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [closeYearInput, setCloseYearInput] = useState(() =>
-    String(new Date().getFullYear() - 1),
+    String(libyaDateParts().year - 1),
   );
   const [yearPreview, setYearPreview] = useState<YearClosePreview | null>(null);
+  // bumped whenever the year changes or a new check starts: an answer that comes back for an older request is dropped
+  const previewSeq = useRef(0);
   const [alsoClosePeriods, setAlsoClosePeriods] = useState(false);
   // the open period whose pre-close checklist is shown
   const [reviewId, setReviewId] = useState<string | null>(null);
@@ -67,6 +69,8 @@ export default function FiscalPeriodsPage() {
       setNewName('');
       setNewStart('');
       setNewEnd('');
+    } catch {
+      // the hook already showed the error; the form keeps what was typed
     } finally {
       setIsSubmitting(false);
     }
@@ -84,7 +88,11 @@ export default function FiscalPeriodsPage() {
       tone: currentlyClosed ? 'danger' : 'default',
     });
     if (!ok) return;
-    await toggleClosePeriod.mutateAsync({ id, closed: !currentlyClosed });
+    try {
+      await toggleClosePeriod.mutateAsync({ id, closed: !currentlyClosed });
+    } catch {
+      // the hook already showed the error
+    }
   };
 
   const handleBackfill = async () => {
@@ -95,19 +103,31 @@ export default function FiscalPeriodsPage() {
       tone: 'default',
     });
     if (!ok) return;
-    await backfillTx.mutateAsync();
+    try {
+      await backfillTx.mutateAsync();
+    } catch {
+      // the hook already showed the error
+    }
   };
 
   const handlePreviewYear = async () => {
     const year = Number(closeYearInput);
     if (!Number.isFinite(year) || year < 2000 || year > 2100) return;
     setYearPreview(null);
-    const preview = await previewYear.mutateAsync(year);
-    setYearPreview(preview);
+    const seq = ++previewSeq.current;
+    try {
+      const preview = await previewYear.mutateAsync(year);
+      // the year was changed (or another check started) while this one ran: its numbers are not for the year shown
+      if (seq !== previewSeq.current) return;
+      setYearPreview(preview);
+    } catch {
+      // the hook already showed the error
+    }
   };
 
   const handleConfirmCloseYear = async () => {
     if (!yearPreview || !yearPreview.can_close || yearPreview.already_closed) return;
+    if (yearPreview.year !== Number(closeYearInput)) return;
     const year = yearPreview.year;
     const ok = await confirm({
       title: `إقفال سنة ${year}`,
@@ -119,9 +139,13 @@ export default function FiscalPeriodsPage() {
       confirmLabel: 'أقفل السنة',
     });
     if (!ok) return;
-    await closeYear.mutateAsync({ year, closePeriods: alsoClosePeriods });
-    setYearPreview(null);
-    setAlsoClosePeriods(false);
+    try {
+      await closeYear.mutateAsync({ year, closePeriods: alsoClosePeriods });
+      setYearPreview(null);
+      setAlsoClosePeriods(false);
+    } catch {
+      // the hook already showed the error; the preview stays so the person can try again
+    }
   };
 
   return (
@@ -175,6 +199,7 @@ export default function FiscalPeriodsPage() {
                     onChange={(e) => {
                       setCloseYearInput(e.target.value);
                       setYearPreview(null);
+                      previewSeq.current += 1;
                     }}
                     className="min-h-11"
                   />
@@ -267,7 +292,8 @@ export default function FiscalPeriodsPage() {
                     disabled={
                       closeYear.isPending ||
                       yearPreview.already_closed ||
-                      !yearPreview.can_close
+                      !yearPreview.can_close ||
+                      yearPreview.year !== Number(closeYearInput)
                     }
                   >
                     {closeYear.isPending ? (

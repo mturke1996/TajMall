@@ -49,8 +49,14 @@ check('csv: numbers and numeric text are left alone', () => {
   assert.equal(neutralizeCsvCell(12.5), '12.5');
   assert.equal(neutralizeCsvCell('-12.5'), '-12.5');
   assert.equal(neutralizeCsvCell('-1,250.00'), '-1,250.00');
-  assert.equal(neutralizeCsvCell('+218 91 234 5678'), '+218 91 234 5678');
+  assert.equal(neutralizeCsvCell('+3'), '+3');
+  assert.equal(neutralizeCsvCell('-.5'), '-.5');
   assert.equal(neutralizeCsvCell('0912345678'), '0912345678');
+});
+check('csv: signed text that is not ONE number is protected (phones, expressions)', () => {
+  for (const cell of ['+218 91 234 5678', '-5-3', '+1 (555) 010-9999', '-1,2,3', '-', '+', '-12.5.3', '- 5']) {
+    assert.equal(neutralizeCsvCell(cell), `'${cell}`, cell);
+  }
 });
 check('csv: ordinary and Arabic text are untouched', () => {
   assert.equal(neutralizeCsvCell('إيجار شهر 10'), 'إيجار شهر 10');

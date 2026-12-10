@@ -1,4 +1,3 @@
-// @ts-nocheck
 import React from 'react';
 import { Text, View } from '@react-pdf/renderer';
 import { ReportShell } from './ReportShell';
@@ -52,6 +51,8 @@ export type BalanceSheetReportPdfProps = {
   documentTitle?: string;
 };
 
+type SectionRow = BalanceSheetReportPdfProps['assets'][number];
+
 function SectionBlock({
   title,
   rows,
@@ -59,7 +60,7 @@ function SectionBlock({
   closing,
 }: {
   title: string;
-  rows: BalanceSheetReportPdfProps['assets'];
+  rows: SectionRow[];
   /** top margin of the band when the section follows another table */
   bandGap?: number;
   /** passed to the last section only: the closing bar, kept together with this section's tail */
@@ -76,7 +77,7 @@ function SectionBlock({
     </View>
   );
 
-  const renderRow = (r, i, keepWithTotal) => (
+  const renderRow = (r: SectionRow, i: number, keepWithTotal: boolean) => (
     <View
       key={r.category_code}
       style={[pdfReportTable.tableRow, i % 2 === 1 ? pdfReportTable.rowAlt : {}]}
@@ -164,11 +165,13 @@ export function BalanceSheetReportPDF({
   const periodLabel = `حتى ${asOf}`;
 
   // sections without rows are not printed; the closing bar follows the last printed one
-  const sections = [
-    ['الأصول', assets],
-    ['الخصوم', liabilities],
-    ['حقوق الملكية', equity],
-  ].filter(([, rows]) => rows.length > 0);
+  const sections = (
+    [
+      ['الأصول', assets],
+      ['الخصوم', liabilities],
+      ['حقوق الملكية', equity],
+    ] as Array<[string, SectionRow[]]>
+  ).filter(([, rows]) => rows.length > 0);
 
   const closing = (
     <>

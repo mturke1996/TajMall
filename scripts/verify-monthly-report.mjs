@@ -252,4 +252,13 @@ check('the mall picture is in the current month report only', () => {
   assert.equal(past.mall, null);
 });
 
+check('a cashbox nine dirhams out does not reconcile (the tolerance is half a dirham, not 0.01)', () => {
+  // ledger balance says 1000.009 after +1000 from 0, so the month is 0.009 out
+  const off = [{ id: 'b9', name_ar: 'خزينة', kind: 'CASH', opening_balance: 0, rows: [row('2026-10-03', 1000, 1000.009)] }];
+  const r = buildMonthlyReport({ ...base, cashboxes: off });
+  assert.equal(r.cashboxes.rows[0].reconciles, false);
+  const fine = [{ id: 'b9', name_ar: 'خزينة', kind: 'CASH', opening_balance: 0, rows: [row('2026-10-03', 0.1, 0.1), row('2026-10-03', 0.2, 0.3)].reverse() }];
+  assert.equal(buildMonthlyReport({ ...base, cashboxes: fine }).cashboxes.rows[0].reconciles, true, '0.1 + 0.2 is 0.3');
+});
+
 console.log(`\n${passed} checks passed`);

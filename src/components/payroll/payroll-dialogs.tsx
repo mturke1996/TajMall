@@ -15,18 +15,23 @@ import {
   ADJUSTMENT_KIND_LABEL,
   payrollErrorMessage,
   useAddPayrollAdjustment,
+  useDecidePayrollAdjustment,
+  useEmployeeAdvances,
   useIssuePayrollAdvance,
   usePayPayrollLine,
   usePayPayrollLines,
   usePayrollRuns,
   useSetSalaryStructure,
   type PayLineInput,
+  type PayrollAdvance,
   type PayrollAdjustmentKind,
   type PayrollRunLine,
   type PayrollSalaryStructure,
 } from '@/lib/db/payroll-queries';
 import { adjustmentMonthChoices, defaultAdjustmentMonth, monthKeyOf, structureInForce, structureTotalOf } from '@/lib/employees/employee-profile';
-import { suggestedUnpaidDeduction, unpaidDayRate } from '@/lib/leave';
+import { methodForCashbox, paymentDefaults } from '@/lib/employees/salary-flow';
+import { leavePowers, suggestedUnpaidDeduction, unpaidDayRate } from '@/lib/leave';
+import { usePermission } from '@/lib/supabase/use-permission';
 import { formatMonthKeyAr, formatMoney, parseAmountInput, preferredCashboxId, todayISODate, arabicCount } from '@/lib/utils';
 import { Amount, EmployeeSelect, FormField } from './payroll-ui';
 
@@ -201,7 +206,7 @@ export function SalaryStructureDialog({
         other: values[3],
         notes: notes.trim() || undefined,
       });
-      toast.success('حُفظ هيكل الراتب', { description: `يسري من ${formatMonthKeyAr(effective)}` });
+      toast.success('حُفظ الراتب', { description: `يسري من ${formatMonthKeyAr(effective)}` });
       onOpenChange(false);
     } catch (e) {
       setError(payrollErrorMessage(e));
@@ -216,9 +221,9 @@ export function SalaryStructureDialog({
       onOpenChange={onOpenChange}
       busy={setSalary.isPending}
       dirty
-      title={latest ? 'تعديل هيكل الراتب' : 'تحديد هيكل الراتب'}
-      description="يسري الهيكل من أول الشهر المختار، ويبقى الهيكل السابق محفوظاً في السجل."
-      submitLabel="احفظ الهيكل"
+      title={latest ? 'تعديل الراتب الشهري' : 'تحديد الراتب الشهري'}
+      description="يسري الراتب من أول الشهر المختار، وتبقى الأشهر السابقة على راتبها القديم."
+      submitLabel="احفظ الراتب"
       onSubmit={submit}
       submitDisabled={invalid}
       error={error}
@@ -305,6 +310,11 @@ export function AdjustmentDialog({
   returnFocusTo?: RefObject<HTMLElement | null>;
 }) {
   const add = useAddPayrollAdjustment();
+  const decide = useDecidePayrollAdjustment();
+  const { role } = usePermission();
+  // an owner or admin approves what they record themselves: one step instead of two
+  const approvesOwn = leavePowers(role).canApprove;
+  const [busy, setBusy] = useState(false);
   const { data: runs } = usePayrollRuns();
   const sending = useRef(false);
   const [employeeId, setEmployeeId] = useState('');
@@ -378,9 +388,11 @@ export function AdjustmentDialog({
   async function submit() {
     if (sending.current) return;
     sending.current = true;
+    setBusy(true);
     setError(null);
+    let id: string | null = null;
     try {
-      await add.mutateAsync({
+      id = await add.mutateAsync({
         employeeId,
         month: selectedMonth,
         kind,
@@ -388,12 +400,24 @@ export function AdjustmentDialog({
         reason: reason.trim(),
         days: kind === 'ABSENCE' ? daysNumber : null,
       });
-      toast.success(`سُجّلت ${ADJUSTMENT_KIND_LABEL[kind]}`, { description: 'بانتظار اعتماد المالك أو المدير' });
+      if (approvesOwn && id) {
+        await decide.mutateAsync({ id, approve: true });
+        toast.success(`سُجّلت ${ADJUSTMENT_KIND_LABEL[kind]} واعتُمدت`, { description: `تدخل رواتب ${formatMonthKeyAr(selectedMonth)} عند تجهيزها` });
+      } else {
+        toast.success(`سُجّلت ${ADJUSTMENT_KIND_LABEL[kind]}`, { description: 'بانتظار اعتماد المالك أو المدير' });
+      }
       onOpenChange(false);
     } catch (e) {
-      setError(payrollErrorMessage(e));
+      if (id) {
+        // recorded but not approved: the form must not be sent again (it would record it twice)
+        toast.warning(`سُجّلت ${ADJUSTMENT_KIND_LABEL[kind]} ولم تُعتمد`, { description: `${payrollErrorMessage(e)} اعتمدها من تبويب المكافآت والخصومات.` });
+        onOpenChange(false);
+      } else {
+        setError(payrollErrorMessage(e));
+      }
     } finally {
       sending.current = false;
+      setBusy(false);
     }
   }
 
@@ -401,11 +425,11 @@ export function AdjustmentDialog({
     <DialogShell
       open={open}
       onOpenChange={onOpenChange}
-      busy={add.isPending}
+      busy={busy}
       dirty={reason.trim() !== '' || amount.trim() !== ''}
       title="مكافأة أو خصم"
-      description="تُسجَّل الحركة بانتظار اعتماد المالك أو المدير، وتدخل كشف الشهر بعد اعتمادها."
-      submitLabel="سجّل الحركة"
+      description={approvesOwn ? 'تُسجَّل الحركة معتمدة، وتدخل رواتب الشهر المختار عند تجهيزها.' : 'تُسجَّل الحركة بانتظار اعتماد المالك أو المدير، وتدخل رواتب الشهر بعد اعتمادها.'}
+      submitLabel={approvesOwn ? 'سجّل واعتمد' : 'سجّل الحركة'}
       onSubmit={submit}
       submitDisabled={invalid}
       error={error}
@@ -454,7 +478,7 @@ export function AdjustmentDialog({
           <FormField
             label="أيام الغياب"
             htmlFor="adj-days"
-            hint={dayRate > 0 ? <>أجر اليوم <Amount value={dayRate} className="text-[11.5px]" /> (الراتب ÷ 30)</> : 'لا هيكل راتب للموظف في هذا الشهر، فاكتب المبلغ بنفسك.'}
+            hint={dayRate > 0 ? <>أجر اليوم <Amount value={dayRate} className="text-[11.5px]" /> (الراتب ÷ 30)</> : 'لا راتب محدداً للموظف في هذا الشهر، فاكتب المبلغ بنفسك.'}
           >
             <Input id="adj-days" inputMode="decimal" dir="ltr" className={`${FIELD_HEIGHT} text-end tabular-nums`} value={days} onChange={(e) => setDays(e.target.value)} />
           </FormField>
@@ -540,6 +564,11 @@ export function AdvanceDialog({
   }, [open, fixedEmployeeId]);
   // the cashbox is the one picked, else the preferred one of whatever list has arrived: a refreshed list must not clear the form
   const cashboxId = cashboxChoice || preferredCashboxId(cashboxes);
+  // what the employee already owes on advances: the new one is repaid after them, from the same salary
+  const { data: current = NO_ADVANCES } = useEmployeeAdvances(employeeId || null);
+  const openAdvances = current.filter((a) => a.status === 'OPEN');
+  const owed = round3(openAdvances.reduce((s, a) => s + (Number(a.remaining) || 0), 0));
+  const monthlyNow = round3(openAdvances.reduce((s, a) => s + Math.min(Number(a.installment_amount) || 0, Number(a.remaining) || 0), 0));
 
   const amountValue = parseAmount(amount);
   const count = Number(installments);
@@ -610,11 +639,21 @@ export function AdvanceDialog({
       <p role="status" className="sr-only">
         {Number.isFinite(amountValue) && amountValue > 0 && validCount ? `القسط الشهري ${formatMoney(round3(amountValue / count), 'LYD')}، ${monthsLabel(count)}` : ''}
       </p>
-      {Number.isFinite(amountValue) && amountValue > 0 && validCount && (
+      {(owed > 0 || (Number.isFinite(amountValue) && amountValue > 0 && validCount)) && (
         <Summary
           rows={[
-            { label: 'القسط الشهري', value: <Amount value={round3(amountValue / count)} />, strong: true },
-            { label: 'مدة السداد', value: monthsLabel(count) },
+            ...(owed > 0
+              ? [
+                  { label: 'سلف قائمة عليه', value: <Amount value={owed} muted /> },
+                  { label: 'أقساطها الشهرية', value: <Amount value={monthlyNow} muted /> },
+                ]
+              : []),
+            ...(Number.isFinite(amountValue) && amountValue > 0 && validCount
+              ? [
+                  { label: 'قسط السلفة الجديدة', value: <Amount value={round3(amountValue / count)} />, strong: true },
+                  { label: 'مدة السداد', value: monthsLabel(count) },
+                ]
+              : []),
           ]}
         />
       )}
@@ -631,24 +670,37 @@ const METHOD_LABEL: Record<PayLineInput['method'], string> = {
   CARD: 'بطاقة',
 };
 
-/** A stable empty list: a fresh `[]` default on every render would re-run the reset effects forever. */
+/** Stable empty lists: a fresh `[]` default on every render would re-run the reset effects forever. */
 const NO_CASHBOXES: CashboxRow[] = [];
+const NO_ADVANCES: PayrollAdvance[] = [];
 
-type PaymentValues = { cashboxId: string; paidOn: string; method: PayLineInput['method'] };
+export type PaymentValues = { cashboxId: string; paidOn: string; method: PayLineInput['method'] };
 
-function usePaymentValues(open: boolean) {
+/**
+ * Cash box, date and method of a salary payment. The cash box starts on the mall's cash box, or on its bank account
+ * for an employee paid by bank; the method follows the cash box (a bank account pays by transfer) until the person
+ * picks one. A refreshed list of cash boxes never resets what was picked.
+ */
+export function usePaymentValues(open: boolean, byBank = false) {
   const { data: cashboxes = NO_CASHBOXES } = useCashboxes();
-  const [picked, setPicked] = useState<PaymentValues>({ cashboxId: '', paidOn: todayISODate(), method: 'CASH' });
-  useEffect(() => {
-    if (open) setPicked({ cashboxId: '', paidOn: todayISODate(), method: 'CASH' });
-  }, [open]);
-  // the cashbox is the one picked, else the preferred one of whatever list has arrived: a refreshed list must not reset the date or method
-  const values = useMemo<PaymentValues>(() => ({ ...picked, cashboxId: picked.cashboxId || preferredCashboxId(cashboxes) }), [picked, cashboxes]);
-  return { cashboxes, values, setValues: setPicked };
+  const [picked, setPicked] = useState<{ cashboxId: string; paidOn: string; method: PayLineInput['method'] | null }>({ cashboxId: '', paidOn: todayISODate(), method: null });
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setPicked({ cashboxId: '', paidOn: todayISODate(), method: null });
+  }
+  const values = useMemo<PaymentValues>(() => {
+    const defaults = paymentDefaults(cashboxes, byBank);
+    const cashboxId = picked.cashboxId || defaults.cashboxId;
+    const kind = cashboxes.find((c) => c.id === cashboxId)?.kind;
+    return { cashboxId, paidOn: picked.paidOn, method: picked.method ?? methodForCashbox(kind) };
+  }, [picked, cashboxes, byBank]);
+  const setValues = (patch: Partial<PaymentValues>) => setPicked((prev) => ({ ...prev, ...patch }));
+  return { cashboxes, values, setValues };
 }
 
 /** Cashbox, date and method — the same three fields for paying one salary or many. */
-function PaymentFields({
+export function PaymentFields({
   idPrefix,
   cashboxes,
   values,
@@ -657,12 +709,12 @@ function PaymentFields({
   idPrefix: string;
   cashboxes: CashboxRow[];
   values: PaymentValues;
-  onChange: (values: PaymentValues) => void;
+  onChange: (patch: Partial<PaymentValues>) => void;
 }) {
   return (
     <>
       <FormField label="الخزينة" htmlFor={`${idPrefix}-cashbox`}>
-        <Select value={values.cashboxId} onValueChange={(cashboxId) => onChange({ ...values, cashboxId })}>
+        <Select value={values.cashboxId} onValueChange={(cashboxId) => onChange({ cashboxId })}>
           <SelectTrigger id={`${idPrefix}-cashbox`} className={FIELD_HEIGHT}>
             <SelectValue placeholder="اختر الخزينة" />
           </SelectTrigger>
@@ -682,11 +734,11 @@ function PaymentFields({
           dir="ltr"
           className={FIELD_HEIGHT}
           value={values.paidOn}
-          onChange={(e) => onChange({ ...values, paidOn: e.target.value })}
+          onChange={(e) => onChange({ paidOn: e.target.value })}
         />
       </FormField>
       <FormField label="طريقة الصرف" htmlFor={`${idPrefix}-method`}>
-        <Select value={values.method} onValueChange={(v) => onChange({ ...values, method: v as PayLineInput['method'] })}>
+        <Select value={values.method} onValueChange={(v) => onChange({ method: v as PayLineInput['method'] })}>
           <SelectTrigger id={`${idPrefix}-method`} className={FIELD_HEIGHT}>
             <SelectValue />
           </SelectTrigger>
@@ -721,12 +773,17 @@ export function PayLineDialog({
   const [error, setError] = useState<string | null>(null);
   const outstanding = Number(line?.outstanding) || 0;
 
-  useEffect(() => {
-    if (open && line) {
+  // A fresh form when the dialog opens on a line, keyed on the line's id: a refetch that hands a new object for
+  // the same line (after another payment elsewhere, say) must not overwrite what is being typed.
+  const formKey = open && line ? line.id : null;
+  const [shownKey, setShownKey] = useState<string | null>(null);
+  if (formKey !== shownKey) {
+    setShownKey(formKey);
+    if (formKey && line) {
       setAmount(String(round3(Number(line.outstanding) || 0)));
       setError(null);
     }
-  }, [open, line]);
+  }
 
   const amountValue = parseAmount(amount);
   const invalid =
@@ -800,37 +857,72 @@ export function PayAllDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const payMany = usePayPayrollLines();
+  const sending = useRef(false);
   const { cashboxes, values, setValues } = usePaymentValues(open);
   const [done, setDone] = useState(0);
   const [failures, setFailures] = useState<Array<{ lineId: string; name: string; message: string }>>([]);
+  const [error, setError] = useState<string | null>(null);
+  // Lines paid in this dialog, against the list they were paid from: until the refetched list arrives (a new
+  // `lines` array) the old one still shows them outstanding, and a retry must not pay them a second time.
+  const [paid, setPaid] = useState<{ from: PayrollRunLine[]; ids: ReadonlySet<string> } | null>(null);
 
-  const due = useMemo(() => lines.filter((l) => (Number(l.outstanding) || 0) >= 0.0005), [lines]);
+  const due = useMemo(() => {
+    const skip = paid && paid.from === lines ? paid.ids : null;
+    return lines.filter((l) => (Number(l.outstanding) || 0) >= 0.0005 && !skip?.has(l.id));
+  }, [lines, paid]);
   const total = due.reduce((s, l) => s + (Number(l.outstanding) || 0), 0);
 
-  useEffect(() => {
-    if (!open) return;
-    setDone(0);
-    setFailures([]);
-  }, [open]);
+  // a fresh dialog each time it opens (state adjusted while rendering, not in an effect)
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setDone(0);
+      setFailures([]);
+      setError(null);
+      setPaid(null);
+    }
+  }
 
   async function submit() {
+    if (sending.current || due.length === 0) return;
+    sending.current = true;
+    const batch = due;
+    const from = lines;
     setDone(0);
     setFailures([]);
-    const results = await payMany.mutateAsync({
-      lines: due.map((l) => ({ lineId: l.id, amount: round3(Number(l.outstanding)) })),
-      ...values,
-      onProgress: setDone,
-    });
-    const names = new Map(due.map((l) => [l.id, l.employee_name]));
-    const failed = results
-      .filter((r) => !r.ok)
-      .map((r) => ({ lineId: r.lineId, name: names.get(r.lineId) ?? '', message: r.message ?? '' }));
-    setFailures(failed);
-    if (failed.length === 0) {
-      toast.success(`صُرفت رواتب ${formatMonthKeyAr(month)}`, { description: arabicCount(results.length, ['موظف واحد', 'موظفان', 'موظفين', 'موظفاً']) });
-      onOpenChange(false);
-    } else {
-      toast.error(`لم يُصرف راتب ${failed.length} من ${results.length}`, { description: 'صُرفت البقية؛ صحّح السبب ثم أعد المحاولة' });
+    setError(null);
+    try {
+      const results = await payMany.mutateAsync({
+        lines: batch.map((l) => ({ lineId: l.id, amount: round3(Number(l.outstanding)) })),
+        ...values,
+        onProgress: setDone,
+      });
+      const succeeded = results.filter((r) => r.ok).map((r) => r.lineId);
+      if (succeeded.length) {
+        setPaid((prev) => ({
+          from,
+          ids: new Set([...(prev && prev.from === from ? prev.ids : []), ...succeeded]),
+        }));
+      }
+      const names = new Map(batch.map((l) => [l.id, l.employee_name]));
+      const failed = results
+        .filter((r) => !r.ok)
+        .map((r) => ({ lineId: r.lineId, name: names.get(r.lineId) ?? '', message: r.message ?? '' }));
+      setFailures(failed);
+      if (failed.length === 0) {
+        toast.success(`صُرفت رواتب ${formatMonthKeyAr(month)}`, { description: arabicCount(results.length, ['موظف واحد', 'موظفان', 'موظفين', 'موظفاً']) });
+        onOpenChange(false);
+      } else {
+        toast.error(`لم يُصرف راتب ${failed.length} من ${results.length}`, { description: 'صُرفت البقية؛ صحّح السبب ثم أعد المحاولة' });
+      }
+    } catch (e) {
+      // some lines may have been paid before the failure and it is not known which: hold the whole batch back
+      // until the refetched list (onSettled) says what is still owed
+      setPaid({ from, ids: new Set(batch.map((l) => l.id)) });
+      setError(`${payrollErrorMessage(e)}. يُحدَّث الكشف الآن، ثم يمكن إعادة المحاولة لما بقي دون صرف.`);
+    } finally {
+      sending.current = false;
     }
   }
 
@@ -846,6 +938,7 @@ export function PayAllDialog({
       submitLabel={busy ? `جارٍ الصرف ${done}/${due.length}` : failures.length ? `أعد المحاولة (${due.length})` : `اصرف ${arabicCount(due.length, ['راتباً واحداً', 'راتبين', 'رواتب', 'راتباً'])}`}
       onSubmit={submit}
       submitDisabled={!values.cashboxId || due.length === 0}
+      error={error}
     >
       <Summary
         rows={[

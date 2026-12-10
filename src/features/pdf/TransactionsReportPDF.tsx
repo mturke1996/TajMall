@@ -1,4 +1,3 @@
-// @ts-nocheck
 /**
  * قائمة معاملات (إيرادات / مصروفات / الكل) — عربي مع خط Tajawal والنص المنطقي.
  */
@@ -10,6 +9,7 @@ import { pdfBase, PDF } from './pdfBase';
 import { PdfMoneyText, pdfFmtNum, pdfFmtDate } from './pdfBrandKit';
 import { PDF_TABLE_ROW } from './pdfTable';
 import type { TransactionWithRelations } from '@/lib/db/types';
+import { isCountedTransaction } from '@/lib/contacts/contact-transactions';
 
 const METHOD_AR: Record<string, string> = {
   CASH: 'نقدي',
@@ -92,13 +92,17 @@ export type TransactionsReportPdfProps = {
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
 export function TransactionsReportPDF({ titleAr, subtitleAr, rows }: TransactionsReportPdfProps) {
-  const counted = rows.filter((r) => r.status !== 'VOIDED');
+  // Same rule as the ledger and the on-screen totals: only POSTED / RECONCILED count.
+  // Drafts and voided rows still appear in the table, but never in a total.
+  const counted = rows.filter(isCountedTransaction);
+  const excluded = rows.length - counted.length;
   const revenue = round3(counted.filter((r) => r.kind === 'REVENUE').reduce((s, r) => s + Number(r.amount || 0), 0));
   const expense = round3(counted.filter((r) => r.kind === 'EXPENSE').reduce((s, r) => s + Number(r.amount || 0), 0));
   const mixed = revenue > 0 && expense > 0;
   // one kind: its total; both kinds: revenue in, expenses out
   const total = mixed ? round3(revenue - expense) : revenue > 0 ? revenue : expense;
-  const countLabel = rows.length === 1 ? 'معاملة واحدة' : rows.length === 2 ? 'معاملتان' : rows.length <= 10 ? `${rows.length} معاملات` : `${rows.length} معاملة`;
+  const n = counted.length;
+  const countLabel = n === 1 ? 'معاملة واحدة' : n === 2 ? 'معاملتان' : n <= 10 ? `${n} معاملات` : `${n} معاملة`;
 
   return (
     <ReportShell
@@ -164,8 +168,14 @@ export function TransactionsReportPDF({ titleAr, subtitleAr, rows }: Transaction
         <Text style={col.box} />
         <Text style={col.cat} />
         <Text style={col.date} />
-        <Text style={[col.tdMuted, col.num]}>{pdfFmtNum(rows.length)}</Text>
+        <Text style={[col.tdMuted, col.num]}>{pdfFmtNum(counted.length)}</Text>
       </View>
+
+      {excluded > 0 && (
+        <Text style={pdfBase.caption}>
+          {ar(`لا يدخل في الإجمالي ${pdfFmtNum(excluded)} من المعاملات غير المعتمدة (مسودة أو ملغاة).`)}
+        </Text>
+      )}
 
       <Text style={pdfBase.caption}>{ar('وثيقة مُولَّدة آلياً من منظومة تاج مول')}</Text>
     </ReportShell>

@@ -307,7 +307,12 @@ export function LeaveTab({
     setBusyId(request.id);
     try {
       await decide.mutateAsync({ id: request.id, approve: true });
-      toast.success('اعتُمدت الإجازة', { description: `${employeeName} · ${workingDaysLabel(request.days)}` });
+      // a leave without pay is taken off the salary by a deduction: offer it at once instead of leaving it to be remembered
+      const deduct = request.leave_type === 'UNPAID' && canManage && onDeduction ? onDeduction : null;
+      toast.success('اعتُمدت الإجازة', {
+        description: `${employeeName} · ${workingDaysLabel(request.days)}${deduct ? '. أنشئ خصمها من الراتب.' : ''}`,
+        action: deduct ? { label: 'أنشئ الخصم', onClick: () => deduct(request) } : undefined,
+      });
     } catch (e) {
       // the balance no longer covers it: an owner or admin may approve with a written reason
       if (isLeaveBalanceShortage(e) && powers.canApprove) openDialog('approve_over', request, null);

@@ -12,6 +12,7 @@ import type { EmployeeProfileData } from '@/components/employees/use-employee-pr
 import { Amount } from '@/components/payroll/payroll-ui';
 import { visibleContactNotes } from '@/lib/contacts/contact-roles';
 import { monthKeyOf } from '@/lib/employees/employee-profile';
+import { paysByBank } from '@/lib/employees/salary-flow';
 import { daysLabel, employmentTypeLabel, formatIban, maskTail, tenureLabel } from '@/lib/leave';
 import { formatDate, formatMoney, formatMonthKeyAr } from '@/lib/utils';
 import type { ContactRow } from '@/lib/db/types';
@@ -85,7 +86,7 @@ export function DetailsTab({ data, contact }: { data: EmployeeProfileData; conta
       )}
       {canManage && !fileMissing && !filePart.loading && !filePart.error && details === null && (
         <Callout tone="info" action={<Button type="button" variant="outline" onClick={() => setEditing(true)}>افتح الملف</Button>}>
-          لم يُفتح ملف وظيفي لهذا الموظف بعد (الهوية والحساب المصرفي وجهة الطوارئ). الإجازة السنوية 30 يوماً إلى أن تُحدَّد.
+          لم يُفتح ملف وظيفي لهذا الموظف بعد (الهوية وطريقة صرف الراتب وجهة الطوارئ). الإجازة السنوية 30 يوماً إلى أن تُحدَّد.
         </Callout>
       )}
 
@@ -113,7 +114,7 @@ export function DetailsTab({ data, contact }: { data: EmployeeProfileData; conta
               },
               {
                 label: 'يسري من',
-                value: kpis.salary.since ? formatMonthKeyAr(kpis.salary.since) : kpis.salary.source === 'card' ? (data.structuresReadable ? 'من ملف الجهة، بلا هيكل' : 'من ملف الجهة') : null,
+                value: kpis.salary.since ? formatMonthKeyAr(kpis.salary.since) : kpis.salary.source === 'card' ? (data.structuresReadable ? 'من ملف الجهة، لم يُحدَّد في الرواتب' : 'من ملف الجهة') : null,
               },
               {
                 label: 'في ملف الجهة',
@@ -124,7 +125,7 @@ export function DetailsTab({ data, contact }: { data: EmployeeProfileData; conta
           />
           {kpis.salary.source === 'structure' && contact.salary && Math.abs(Number(contact.salary) - kpis.salary.total) > 0.0005 && (
             <p className="mt-3 rounded-lg border border-warning-line bg-warning-soft px-3 py-2 text-[12.5px] text-warning-ink">
-              الراتب في ملف الجهة يختلف عن هيكل الراتب الحالي. المعتمد في الكشوف هو الهيكل.
+              الراتب في ملف الجهة يختلف عن الراتب المحدد في الرواتب. المعتمد في رواتب الشهر هو المحدد في الرواتب.
             </p>
           )}
         </SectionCard>
@@ -142,16 +143,21 @@ export function DetailsTab({ data, contact }: { data: EmployeeProfileData; conta
           )}
         </SectionCard>
 
-        <SectionCard title="الحساب المصرفي" actions={details?.iban || details?.bank_account ? <RevealButton shown={showBank} onToggle={() => setShowBank((v) => !v)} label="الأرقام" /> : undefined}>
+        <SectionCard title="طريقة صرف الراتب" actions={details?.iban || details?.bank_account ? <RevealButton shown={showBank} onToggle={() => setShowBank((v) => !v)} label="الأرقام" /> : undefined}>
           {filePart.loading ? (
             <LoadingBlock rows={3} className="p-0" />
           ) : (
             <>
               <InfoList
                 items={[
-                  { label: 'المصرف', value: details?.bank_name },
-                  { label: 'رقم الحساب', value: <Secret value={details?.bank_account} shown={showBank} mask={(v) => maskTail(v)} /> },
-                  { label: 'الآيبان', value: <Secret value={iban} shown={showBank} mask={(v) => maskTail(v, 4)} /> },
+                  { label: 'الطريقة', value: paysByBank(details) ? 'تحويل مصرفي' : 'نقداً' },
+                  ...(paysByBank(details) || details?.bank_name
+                    ? [
+                        { label: 'المصرف', value: details?.bank_name },
+                        { label: 'رقم الحساب', value: <Secret value={details?.bank_account} shown={showBank} mask={(v) => maskTail(v)} /> },
+                        { label: 'الآيبان', value: <Secret value={iban} shown={showBank} mask={(v) => maskTail(v, 4)} /> },
+                      ]
+                    : []),
                 ]}
               />
               {iban && showBank && (

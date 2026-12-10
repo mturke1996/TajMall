@@ -4,7 +4,7 @@ import { Search, SlidersHorizontal, Download, CalendarRange, X } from 'lucide-re
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { cn, arabicCount } from '@/lib/utils';
+import { cn, arabicCount, libyaDateParts } from '@/lib/utils';
 
 export type DateRangePreset = 'all' | 'this_month' | 'last_month' | 'this_quarter' | 'this_year';
 
@@ -130,14 +130,22 @@ export function isInDatePreset(txDate: string | null | undefined, preset: DateRa
   return day >= isoDay(from) && day <= isoDay(to);
 }
 
+/** The preset as business days for a server query (`tx_date` between them, both included); null for «الكل». */
+export function datePresetWindow(preset: DateRangePreset): { from: string; to: string } | null {
+  const { from, to } = getDateRange(preset);
+  if (!from || !to) return null;
+  return { from: isoDay(from), to: isoDay(to) };
+}
+
 /**
  * Returns a date range [from, to] for a given preset (local dates).
  * To filter business dates use isInDatePreset.
  */
 export function getDateRange(preset: DateRangePreset): { from: Date | null; to: Date | null } {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = now.getMonth();
+  // "this month" is the month in Libya, not on the device's clock
+  const today = libyaDateParts();
+  const y = today.year;
+  const m = today.month - 1;
 
   switch (preset) {
     case 'this_month':

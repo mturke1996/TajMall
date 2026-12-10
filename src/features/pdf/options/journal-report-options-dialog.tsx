@@ -236,6 +236,8 @@ export function JournalReportOptionsDialog({ open, onOpenChange, categories, cas
         currentPeriodCount={data.currentPeriodCount}
         futurePeriodTotal={data.futurePeriodTotal}
         futurePeriodCount={data.futurePeriodCount}
+        generalPeriodTotal={data.generalPeriodTotal}
+        generalPeriodCount={data.generalPeriodCount}
         bankGroups={data.bankGroups}
         categoriesSummary={data.categoriesSummary}
         paymentMethodsSummary={data.paymentMethodsSummary}

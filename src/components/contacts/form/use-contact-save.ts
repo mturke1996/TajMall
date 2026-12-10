@@ -85,9 +85,12 @@ export function useContactSave() {
       const warnings = id && form.businessRole === 'EMPLOYEE' ? await saveEmployeeExtras(id, form) : [];
 
       const noun = nounFor(form.businessRole, payload.kind);
+      // an employee's own page is the employee's file (pay, advances, leave), not the contact's ledger
+      const fileHref = id ? (payload.kind === 'EMPLOYEE' ? `/payroll/employees/${id}` : `/contacts/${id}`) : null;
       toast.success(`تمت إضافة ${noun} «${payload.name}»`, {
         duration: 8000,
-        action: id && request.offerOpen !== false ? { label: 'فتح الملف', onClick: () => router.push(`/contacts/${id}`) } : undefined,
+        description: warnings.length > 0 ? 'حُفظ الملف، وبقي ما في التنبيه أدناه.' : undefined,
+        action: fileHref && request.offerOpen !== false ? { label: 'فتح الملف', onClick: () => router.push(fileHref) } : undefined,
         // the button of a toast is 24px high by default: a thumb needs 44px on a phone
         actionButtonStyle: onPhone() ? { minHeight: 44, paddingInline: 16, fontSize: 14 } : undefined,
       });
@@ -110,7 +113,7 @@ export function useContactSave() {
     if (!salary && !file) return warnings;
 
     if (!leavePowers(role).canManage) {
-      warnings.push('حُفظ الموظف. يسجّل المحاسب هيكل الراتب وبيانات الحساب المصرفي والإجازات من ملف الموظف.');
+      warnings.push('حُفظ الموظف وراتبه في ملف الجهة. يُدخله المحاسب في كشوف الرواتب من ملف الموظف.');
       return warnings;
     }
 
@@ -131,8 +134,8 @@ export function useContactSave() {
         console.error('[contacts] salary structure failed', err);
         warnings.push(
           isPayrollSchemaMissing(err)
-            ? `لم يُسجَّل هيكل الراتب. ${NEEDS_DB_UPDATE} الراتب محفوظ في ملف الجهة.`
-            : `لم يُسجَّل هيكل الراتب: ${payrollErrorMessage(err)} سجّله من ملف الموظف.`,
+            ? `حُفظ الموظف، ولم يدخل راتبه كشوف الرواتب. ${NEEDS_DB_UPDATE} الراتب محفوظ في ملف الجهة.`
+            : `حُفظ الموظف، ولم يدخل راتبه كشوف الرواتب: ${payrollErrorMessage(err)} حدّد الراتب من ملف الموظف.`,
         );
       }
     }
@@ -142,7 +145,7 @@ export function useContactSave() {
         await upsertDetails.mutateAsync({ employeeId, ...file });
       } catch (err) {
         console.error('[contacts] employee file failed', err);
-        warnings.push(`لم تُحفظ بيانات الحساب المصرفي والإجازات: ${leaveErrorMessage(err)} أضفها من ملف الموظف.`);
+        warnings.push(`حُفظ الموظف، ولم تُحفظ طريقة صرف الراتب والتفاصيل الإضافية: ${leaveErrorMessage(err)} أضفها من «البيانات الوظيفية» في ملف الموظف.`);
       }
     }
     return warnings;

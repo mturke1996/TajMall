@@ -450,4 +450,30 @@ check('nothing it was given is changed', () => {
   assert.deepEqual(payments, JULY_AUG);
 });
 
+check('each named month takes the year written next to it, else the one nearest the payment date', () => {
+  assert.deepEqual(namedMonthKeys({ description: 'سداد إيجار ديسمبر 2025 ويناير', tx_date: '2026-01-10' }), ['2025-12', '2026-01']);
+  assert.deepEqual(namedMonthKeys({ description: 'سداد إيجار ديسمبر ويناير 2026', tx_date: '2026-01-10' }), ['2025-12', '2026-01']);
+  assert.deepEqual(namedMonthKeys({ description: 'من نوفمبر إلى فبراير', tx_date: '2026-01-10' }), ['2025-11', '2025-12', '2026-01', '2026-02']);
+  // a year that is not next to a month (a receipt number) says nothing about the month
+  assert.deepEqual(namedMonthKeys({ description: 'إيصال 2025/123 إيجار ديسمبر', tx_date: '2026-01-10' }), ['2025-12']);
+  assert.equal(roles.landlordPaymentMonthKey({ description: 'إيصال 2025/123 إيجار مارس', tx_date: '2026-03-05' }), '2026-03');
+});
+
+check('go-live month is the Libyan month of the first contact, whatever the device time zone', () => {
+  const prev = process.env.TZ;
+  process.env.TZ = 'America/New_York';
+  try {
+    // 23:30 UTC on 31 May is already 1 June in Tripoli (01:30), and still 31 May (19:30) in New York
+    assert.equal(goLiveMonthOf([{ created_at: '2026-05-31T23:30:00Z' }]), '2026-06');
+  } finally {
+    if (prev === undefined) delete process.env.TZ;
+    else process.env.TZ = prev;
+  }
+});
+
+check('a landlord whose name holds a month word is left out of the text, so the payment is not split over two months', () => {
+  const text = roles.landlordPaymentDescription('مؤسسة 7 أكتوبر', '2026-11');
+  assert.deepEqual(namedMonthKeys({ description: text, tx_date: '2026-11-03' }), ['2026-11']);
+});
+
 console.log(`\n✓ verify-obligation-months: ${passed} checks passed`);

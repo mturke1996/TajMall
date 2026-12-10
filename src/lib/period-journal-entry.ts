@@ -10,6 +10,15 @@ import {
 } from '@/lib/report-period';
 import { buildPdfFileName } from '@/lib/report-pdf-export';
 import { resolveCashboxKind } from '@/lib/cashbox-labels';
+import {
+  arMonthName,
+  mentionMonthKey,
+  monthKey,
+  monthMentions,
+  nearestYearOfMonth,
+  paymentMonthOf,
+} from '@/lib/rent-month-text';
+import { MONEY_EPSILON, roundMoney } from '@/lib/utils';
 
 export type PeriodJournalExportNames = {
   /** اسم الملف بدون .pdf — للتحميل والمشاركة */
@@ -423,26 +432,19 @@ export type PeriodCashCollectionsSummary = {
   items: PeriodCashCollectionItem[];
 };
 
-const AR_MONTH_PATTERNS: Array<{ name: string; monthNum: number }> = [
-  { name: 'يناير', monthNum: 1 },
-  { name: 'فبراير', monthNum: 2 },
-  { name: 'مارس', monthNum: 3 },
-  { name: 'أبريل', monthNum: 4 },
-  { name: 'ابريل', monthNum: 4 },
-  { name: 'مايو', monthNum: 5 },
-  { name: 'يونيو', monthNum: 6 },
-  { name: 'يوليو', monthNum: 7 },
-  { name: 'أغسطس', monthNum: 8 },
-  { name: 'اغسطس', monthNum: 8 },
-  { name: 'سبتمبر', monthNum: 9 },
-  { name: 'أكتوبر', monthNum: 10 },
-  { name: 'اكتوبر', monthNum: 10 },
-  { name: 'نوفمبر', monthNum: 11 },
-  { name: 'ديسمبر', monthNum: 12 },
-];
-
 /**
- * تحليل الوصف واستخراج شهر الاستحقاق الأصلي (مثال: معرفة هل إيراد شهر يوليو يخص شهر مايو مثلاً)
+ * The rent month a description names (e.g. a July receipt that says it is May's rent) and whether it is before,
+ * in or after the month the money came in.
+ *
+ * - "2026-05" or "5/2026" in the text settles it;
+ * - otherwise the first month name written ("إيجار ديسمبر ويناير" → December), with the year written right after
+ *   it, else the occurrence nearest the payment date ("إيجار شهر ديسمبر" paid 2026-01-05 → December 2025, PRIOR);
+ *   a year elsewhere in the text ("إيصال 2025/123") is not the month's year;
+ * - otherwise "شهر 5" / "شهر 05", with the same year rule;
+ * - a description that names no month is GENERAL: nothing says which month it is for. Its key stays the month it
+ *   was paid in, so a "by rent month" filter still places it.
+ *
+ * The payment date is read from its text, so the answer does not move with the device time zone.
  */
 export function extractTargetRentMonth(
   description: string | null | undefined,
@@ -452,86 +454,40 @@ export function extractTargetRentMonth(
   target_rent_month_key: string | null;
   target_month_status: 'PRIOR' | 'CURRENT' | 'FUTURE' | 'GENERAL';
 } {
-  const txYear = new Date(txDate).getFullYear() || new Date().getFullYear();
-  const txMonth = new Date(txDate).getMonth() + 1;
-  const txMonthKey = `${txYear}-${String(txMonth).padStart(2, '0')}`;
+  const paid = paymentMonthOf(txDate);
+  const txMonthKey = monthKey(paid.year, paid.month);
+  const named = (y: number, m: number, name = arMonthName(m)) => {
+    const key = monthKey(y, m);
+    const status: 'PRIOR' | 'CURRENT' | 'FUTURE' = key < txMonthKey ? 'PRIOR' : key === txMonthKey ? 'CURRENT' : 'FUTURE';
+    return { target_rent_month: `${name} ${y}`, target_rent_month_key: key, target_month_status: status };
+  };
+  const general = { target_rent_month: null, target_rent_month_key: txMonthKey, target_month_status: 'GENERAL' as const };
 
-  if (!description) {
-    return {
-      target_rent_month: null,
-      target_rent_month_key: txMonthKey,
-      target_month_status: 'CURRENT',
-    };
+  const desc = String(description ?? '').toLowerCase();
+  if (!desc.trim()) return general;
+
+  // 1. an exact month in digits: 2026-05, or 05/2026 / 5/2026
+  const isoMatch = desc.match(/(?<!\d)(20\d\d)-(0[1-9]|1[0-2])(?!\d)/);
+  if (isoMatch) return named(Number(isoMatch[1]), Number(isoMatch[2]));
+  const slashMatch = desc.match(/(?<![\d/])(0?[1-9]|1[0-2])\/(20\d\d)(?!\d)/);
+  if (slashMatch) return named(Number(slashMatch[2]), Number(slashMatch[1]));
+
+  // 2. a month name: the first one written, with its own year or the nearest occurrence
+  const first = monthMentions(desc)[0];
+  if (first) {
+    const key = mentionMonthKey(first, paid);
+    return named(Number(key.slice(0, 4)), first.month, first.name);
   }
 
-  const desc = description.toLowerCase();
-
-  // 1. Check for explicit YYYY-MM or MM/YYYY (e.g. 2026-05 or 05/2026 or 5/2026)
-  const isoMatch = desc.match(/\b(202\d)-(0[1-9]|1[0-2])\b/);
-  if (isoMatch) {
-    const y = Number(isoMatch[1]);
-    const m = Number(isoMatch[2]);
-    const key = `${y}-${String(m).padStart(2, '0')}`;
-    const mName = AR_MONTH_PATTERNS.find((p) => p.monthNum === m)?.name || `شهر ${m}`;
-    const status = key < txMonthKey ? 'PRIOR' : key === txMonthKey ? 'CURRENT' : 'FUTURE';
-    return {
-      target_rent_month: `${mName} ${y}`,
-      target_rent_month_key: key,
-      target_month_status: status,
-    };
-  }
-
-  const slashMatch = desc.match(/\b(0?[1-9]|1[0-2])\/(202\d)\b/);
-  if (slashMatch) {
-    const m = Number(slashMatch[1]);
-    const y = Number(slashMatch[2]);
-    const key = `${y}-${String(m).padStart(2, '0')}`;
-    const mName = AR_MONTH_PATTERNS.find((p) => p.monthNum === m)?.name || `شهر ${m}`;
-    const status = key < txMonthKey ? 'PRIOR' : key === txMonthKey ? 'CURRENT' : 'FUTURE';
-    return {
-      target_rent_month: `${mName} ${y}`,
-      target_rent_month_key: key,
-      target_month_status: status,
-    };
-  }
-
-  // 2. Check for Arabic month name (e.g. "شهر مايو", "إيجار مايو", "عن شهر مايو 2026")
-  for (const { name, monthNum } of AR_MONTH_PATTERNS) {
-    if (desc.includes(name)) {
-      // Check if there is an explicit year nearby (e.g. 2025, 2026, 2027)
-      const yearMatch = desc.match(/\b(202\d)\b/);
-      const targetYear = yearMatch ? Number(yearMatch[1]) : txYear;
-      const key = `${targetYear}-${String(monthNum).padStart(2, '0')}`;
-      const status = key < txMonthKey ? 'PRIOR' : key === txMonthKey ? 'CURRENT' : 'FUTURE';
-      return {
-        target_rent_month: `${name} ${targetYear}`,
-        target_rent_month_key: key,
-        target_month_status: status,
-      };
-    }
-  }
-
-  // 3. Check for "شهر X" or "شهر 0X"
-  const monthNumMatch = desc.match(/شهر\s*([0-9]|1[0-2])\b/);
+  // 3. "شهر 5" / "شهر 05", optionally followed by its year
+  const monthNumMatch = desc.match(/شهر\s*(0?[1-9]|1[0-2])(?![\d/])(?:\s*(?:لعام|لسنة|عام|سنة)?\s*(20\d\d)(?![\d/]))?/);
   if (monthNumMatch) {
     const m = Number(monthNumMatch[1]);
-    if (m >= 1 && m <= 12) {
-      const key = `${txYear}-${String(m).padStart(2, '0')}`;
-      const mName = AR_MONTH_PATTERNS.find((p) => p.monthNum === m)?.name || `شهر ${m}`;
-      const status = key < txMonthKey ? 'PRIOR' : key === txMonthKey ? 'CURRENT' : 'FUTURE';
-      return {
-        target_rent_month: `${mName} ${txYear}`,
-        target_rent_month_key: key,
-        target_month_status: status,
-      };
-    }
+    const y = monthNumMatch[2] ? Number(monthNumMatch[2]) : nearestYearOfMonth(m, paid);
+    return named(y, m);
   }
 
-  return {
-    target_rent_month: null,
-    target_rent_month_key: txMonthKey,
-    target_month_status: 'CURRENT',
-  };
+  return general;
 }
 
 /**
@@ -587,7 +543,7 @@ export function buildPeriodCashCollectionsSummary(
   };
 
   const items: PeriodCashCollectionItem[] = filtered.map((t) => {
-    const amt = Number(t.amount || 0);
+    const amt = Number(t.amount) || 0;
     totalCollected += amt;
 
     const { target_rent_month, target_rent_month_key, target_month_status } =
@@ -654,24 +610,27 @@ export function buildPeriodCashCollectionsSummary(
     };
   });
 
+  // sums of thousandths drift in binary (0.1 + 0.2); every total is rounded back to the dirham
+  const r3 = (n: number) => Math.round(n * 1000) / 1000;
   return {
     periodLabel: options.periodLabel,
     startDate: options.startDate,
     endDate: options.endDate,
-    totalCollected,
+    totalCollected: r3(totalCollected),
     totalCount: filtered.length,
-    priorPeriodAmount,
+    priorPeriodAmount: r3(priorPeriodAmount),
     priorPeriodCount,
-    currentPeriodAmount,
+    currentPeriodAmount: r3(currentPeriodAmount),
     currentPeriodCount,
-    futurePeriodAmount,
+    futurePeriodAmount: r3(futurePeriodAmount),
     futurePeriodCount,
-    generalAmount,
+    generalAmount: r3(generalAmount),
     generalCount,
-    byMethod: Array.from(methodMap.entries()).map(([method, val]) => ({ method, ...val })),
-    byBank: Array.from(bankMap.values()).sort((a, b) => b.total - a.total),
-    byCategory: Array.from(catMap.values()).sort((a, b) => b.total - a.total),
-    items: items.sort((a, b) => new Date(b.tx_date).getTime() - new Date(a.tx_date).getTime()),
+    byMethod: Array.from(methodMap.entries()).map(([method, val]) => ({ method, ...val, total: r3(val.total) })),
+    byBank: Array.from(bankMap.values()).map((b) => ({ ...b, total: r3(b.total) })).sort((a, b) => b.total - a.total),
+    byCategory: Array.from(catMap.values()).map((c) => ({ ...c, total: r3(c.total) })).sort((a, b) => b.total - a.total),
+    // newest first, by the date text (a row without a time sorts the same in any time zone), then by number
+    items: items.sort((a, b) => (a.tx_date < b.tx_date ? 1 : a.tx_date > b.tx_date ? -1 : b.number - a.number)),
   };
 }
 
@@ -742,21 +701,34 @@ const TYPE_ORDER: Record<string, number> = {
   EXPENSE: 5,
 };
 
-const EPS = 0.005;
+/** Half a dirham: two 3-decimal amounts closer than this are the same amount (binary drift only). */
+const EPS = MONEY_EPSILON;
 
 function almostEqual(a: number, b: number): boolean {
   return Math.abs(a - b) <= EPS;
 }
 
+/**
+ * The order of a period summary: by account type, then chart code; the cashbox rows of one account together,
+ * the account's own row (no cashbox) first and its cashboxes by name. One comparator with full tie-breaks, so the
+ * order is the same whatever order the rows arrived in.
+ */
+function comparePeriodLines(a: PeriodJournalLine, b: PeriodJournalLine): number {
+  const oA = TYPE_ORDER[a.category_type ?? ''] ?? 99;
+  const oB = TYPE_ORDER[b.category_type ?? ''] ?? 99;
+  if (oA !== oB) return oA - oB;
+  const byCode = (a.category_code || 'zzzz').localeCompare(b.category_code || 'zzzz', 'ar');
+  if (byCode !== 0) return byCode;
+  const byCategory = (a.category_id ?? '').localeCompare(b.category_id ?? '');
+  if (byCategory !== 0) return byCategory;
+  if (!a.cashbox_id !== !b.cashbox_id) return a.cashbox_id ? 1 : -1;
+  const byName = (a.cashbox_name || '').localeCompare(b.cashbox_name || '', 'ar');
+  if (byName !== 0) return byName;
+  return (a.cashbox_id ?? '').localeCompare(b.cashbox_id ?? '');
+}
+
 function sortPeriodLines(lines: PeriodJournalLine[]): PeriodJournalLine[] {
-  return [...lines].sort((a, b) => {
-    const oA = TYPE_ORDER[a.category_type ?? ''] ?? 99;
-    const oB = TYPE_ORDER[b.category_type ?? ''] ?? 99;
-    if (oA !== oB) return oA - oB;
-    const codeA = a.category_code || 'zzzz';
-    const codeB = b.category_code || 'zzzz';
-    return codeA.localeCompare(codeB, 'ar');
-  });
+  return [...lines].sort(comparePeriodLines);
 }
 
 /**
@@ -807,9 +779,10 @@ export function aggregatePeriodJournalLines(
 
     const existing = map.get(rowKey);
     if (existing) {
-      existing.debit += debit;
-      existing.credit += credit;
-      existing.net = existing.debit - existing.credit;
+      // rounded to the dirham at each step so a long period does not drift (0.1 + 0.2)
+      existing.debit = roundMoney(existing.debit + debit);
+      existing.credit = roundMoney(existing.credit + credit);
+      existing.net = roundMoney(existing.debit - existing.credit);
       existing.movements.push(movement);
       if (!existing.cashbox_name && line.cashbox_name_ar) {
         existing.cashbox_name = line.cashbox_name_ar;
@@ -843,13 +816,8 @@ export function aggregatePeriodJournalLines(
     });
   }
 
-  const sorted = sortPeriodLines(Array.from(map.values()));
-  // خزائن نفس البند: رتّب بالاسم بعد ترتيب الدليل
-  return sorted.sort((a, b) => {
-    if (a.category_id !== b.category_id) return 0;
-    if (!a.cashbox_id && !b.cashbox_id) return 0;
-    return (a.cashbox_name || '').localeCompare(b.cashbox_name || '', 'ar');
-  });
+  // خزائن نفس البند متجاورة ومرتبة بالاسم بعد ترتيب الدليل (مقارن واحد)
+  return sortPeriodLines(Array.from(map.values()));
 }
 
 /** اسم الخزينة/المصرف لهذا الصف (صف واحد = خزينة واحدة عند التقسيم) */

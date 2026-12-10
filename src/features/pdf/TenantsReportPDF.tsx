@@ -1,4 +1,3 @@
-// @ts-nocheck
 /**
  * تقرير المستأجرين وإيجارات المحلات — عربي مع خط Tajawal والنص المنطقي.
  *
@@ -438,7 +437,7 @@ export function TenantsReportPDF({
       )}
     </Text>
   );
-  const withTail = (rowEl, i) =>
+  const withTail = (rowEl: React.ReactElement, i: number) =>
     i === rows.length - 1 ? (
       <View key={rowEl.key} wrap={false}>
         {rowEl}

@@ -5,6 +5,7 @@
  */
 import { CONTACT_ROLES, type ContactBusinessRole } from '@/lib/contacts/contact-roles';
 import {
+  allowancesOf,
   amountOf,
   employeeOf,
   kindForRole,
@@ -12,8 +13,8 @@ import {
   type ContactFormState,
 } from '@/lib/contacts/form-utils';
 import { parsePhone, normalizePhoneForSave } from '@/lib/contacts/phone';
-import { isValidIban, normalizeIban, DEFAULT_ANNUAL_LEAVE_DAYS, type EmployeeFileInput } from '@/lib/leave';
-import { parseAmountInput } from '@/lib/utils';
+import { isValidIban, normalizeIban, DEFAULT_ANNUAL_LEAVE_DAYS, MAX_ANNUAL_LEAVE_DAYS, type EmployeeFileInput } from '@/lib/leave';
+import { MONEY_EPSILON, parseAmountInput, roundMoney, todayISODate } from '@/lib/utils';
 import type { ContactKind } from '@/lib/db/types';
 
 // ---------------------------------------------------------------- kinds and roles
@@ -83,7 +84,9 @@ export function startingKind(role: ContactBusinessRole, listKind?: 'VENDOR' | 'C
  */
 export function switchKind(form: ContactFormState, kind: FormKind): ContactFormState {
   const role = ROLES_BY_KIND[kind].includes(form.businessRole) ? form.businessRole : DEFAULT_ROLE[kind];
-  return { ...form, kind, businessRole: role };
+  // a new employee starts today unless the person picks another day (a typed date is kept)
+  const hire_date = role === 'EMPLOYEE' && !form.hire_date ? todayISODate() : form.hire_date;
+  return { ...form, kind, businessRole: role, hire_date };
 }
 
 /** Choose a role of the current kind. */
@@ -191,16 +194,19 @@ export function applyPaymentTerms(notes: string, term: string): string {
 export type FormField =
   | 'name'
   | 'phone'
+  | 'job_title'
+  | 'hire_date'
+  | 'salary'
+  | 'housing'
+  | 'transport'
+  | 'bankName'
+  | 'bankAccount'
   | 'phone2'
   | 'email'
   | 'monthly_rent'
   | 'area_sqm'
   | 'contract_end'
-  | 'salary'
-  | 'housing'
-  | 'transport'
   | 'employeeContractEnd'
-  | 'iban'
   | 'emergencyPhone'
   | 'annualLeaveDays';
 
@@ -208,13 +214,15 @@ export type FormErrors = Partial<Record<FormField, string>>;
 
 /** Fields in the order the form draws them: the first wrong one gets the focus. */
 export const FIELD_ORDER: readonly FormField[] = [
-  'name', 'phone', 'phone2', 'email', 'monthly_rent', 'area_sqm', 'contract_end', 'salary', 'housing', 'transport',
-  'employeeContractEnd', 'iban', 'emergencyPhone', 'annualLeaveDays',
+  'name', 'phone', 'job_title', 'hire_date', 'salary', 'housing', 'transport', 'bankName', 'bankAccount', 'phone2', 'email',
+  'monthly_rent', 'area_sqm', 'contract_end', 'employeeContractEnd', 'emergencyPhone', 'annualLeaveDays',
 ];
 
 export const IBAN_PROBLEM = 'رقم الآيبان غير صحيح. يبدأ برمز البلد ثم أرقام وحروف، مثل LY83…';
 const AMOUNT_PROBLEM = 'اكتب مبلغاً صحيحاً';
 const EMAIL_RX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+/** Two letters then two digits: what the person typed is meant as an IBAN, so it is checked as one. */
+const LOOKS_LIKE_IBAN = /^[A-Z]{2}\d{2}/;
 
 const filled = (v: string | null | undefined) => (v ?? '').trim() !== '';
 
@@ -230,7 +238,11 @@ function amountProblem(value: string, max = 1_000_000_000): string | null {
  * What is wrong, field by field. Only the fields the role shows are checked: a value left in a hidden field
  * never stops a save. `baseline` is the form as an existing contact opened: a phone number or an e-mail that
  * the person did not touch is not reported, because an older version of the form accepted it and the person may
- * be here to fix something else. `employeeFile` says whether the bank, emergency and leave fields are on screen.
+ * be here to fix something else. `employeeFile` says whether the payment method and the optional file (emergency
+ * contact, leave days) are on screen.
+ *
+ * A new employee needs exactly five things besides the name: a phone, a job title, a hire date, the monthly salary
+ * and (only when paid by bank) the bank and the account. Everything else is optional.
  */
 export function validateContactForm(
   form: ContactFormState,
@@ -240,6 +252,7 @@ export function validateContactForm(
   const errors: FormErrors = {};
   const role = form.businessRole;
   const changed = (a: string, b: string | undefined) => !baseline || a !== b;
+  const newEmployee = role === 'EMPLOYEE' && !baseline;
 
   if (!filled(form.name)) errors.name = 'اكتب الاسم';
   else if (form.name.trim().length > 150) errors.name = 'الاسم طويل جداً';
@@ -247,6 +260,7 @@ export function validateContactForm(
   if (changed(form.phone, baseline?.phone)) {
     const problem = parsePhone(form.phone).problem;
     if (problem) errors.phone = problem;
+    else if (newEmployee && !filled(form.phone)) errors.phone = 'اكتب رقم هاتف الموظف';
   }
   if (changed(form.phone2, baseline?.phone2)) {
     const problem = parsePhone(form.phone2).problem;
@@ -275,20 +289,30 @@ export function validateContactForm(
       const problem = amountProblem(value);
       if (problem) errors[field] = problem;
     }
-    if (!errors.salary && !filled(form.salary) && (filled(e.housing) || filled(e.transport))) {
-      errors.salary = 'اكتب الراتب الأساسي';
+    if (newEmployee) {
+      if (!filled(form.job_title)) errors.job_title = 'اكتب المسمى الوظيفي';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(form.hire_date)) errors.hire_date = 'اختر تاريخ التعيين';
+      if (!errors.salary && !(salaryTotal(form) > 0)) errors.salary = 'اكتب الراتب الشهري';
+    }
+    // the allowances are a part of the monthly salary: together they cannot be more than it
+    if (!errors.salary && !errors.housing && !errors.transport && allowancesOf(form) > salaryTotal(form) + MONEY_EPSILON) {
+      errors.housing = 'البدلات أكبر من الراتب الشهري';
     }
     const { employmentType, contractEnd } = e;
     if ((employmentType === 'CONTRACT' || employmentType === 'TEMPORARY') && filled(contractEnd) && filled(form.hire_date) && contractEnd < form.hire_date) {
       errors.employeeContractEnd = 'نهاية العقد قبل تاريخ التعيين';
     }
     if (options.employeeFile) {
-      if (filled(e.iban) && !isValidIban(e.iban)) errors.iban = IBAN_PROBLEM;
+      if (e.payMethod === 'BANK') {
+        if (!filled(e.bankName)) errors.bankName = 'اكتب اسم المصرف';
+        if (!filled(e.bankAccount)) errors.bankAccount = 'اكتب رقم الحساب أو الآيبان';
+        else if (LOOKS_LIKE_IBAN.test(normalizeIban(e.bankAccount)) && !isValidIban(e.bankAccount)) errors.bankAccount = IBAN_PROBLEM;
+      }
       const emergency = parsePhone(e.emergencyPhone).problem;
       if (emergency) errors.emergencyPhone = emergency;
       const days = parseAmountInput(e.annualLeaveDays);
-      if (filled(e.annualLeaveDays) && (!Number.isFinite(days) || days < 0 || days > 365)) {
-        errors.annualLeaveDays = 'اكتب عدد أيام بين 0 و365';
+      if (filled(e.annualLeaveDays) && (!Number.isFinite(days) || days < 0 || days > MAX_ANNUAL_LEAVE_DAYS)) {
+        errors.annualLeaveDays = `اكتب عدد أيام بين 0 و${MAX_ANNUAL_LEAVE_DAYS}`;
       }
     }
   }
@@ -317,6 +341,7 @@ export type SalaryPlan = {
 /**
  * The salary structure to record when an employee is added, or null when there is no pay to record. It starts
  * in the month of the hire date (the month it is today when none is given), because that is when the pay began.
+ * The form asks for the monthly total; allowances typed as a part of it are split out, the rest is the basic pay.
  */
 export function planSalaryStructure(form: ContactFormState, today: string): SalaryPlan | null {
   if (form.businessRole !== 'EMPLOYEE') return null;
@@ -324,21 +349,30 @@ export function planSalaryStructure(form: ContactFormState, today: string): Sala
   if (!(total > 0)) return null;
   const hire = /^\d{4}-\d{2}-\d{2}$/.test(form.hire_date) ? form.hire_date.slice(0, 7) : null;
   const month = hire ?? today.slice(0, 7);
+  const housing = roundMoney(amountOf(employeeOf(form).housing));
+  const transport = roundMoney(amountOf(employeeOf(form).transport));
   return {
     effectiveFrom: `${month}-01`,
     fromHireDate: hire !== null,
-    base: amountOf(form.salary),
-    housing: amountOf(employeeOf(form).housing),
-    transport: amountOf(employeeOf(form).transport),
+    base: roundMoney(Math.max(0, total - housing - transport)),
+    housing,
+    transport,
     other: 0,
     total,
   };
 }
 
+/** The account field holds an IBAN or a plain account number: an IBAN is kept as one, anything else as the account. */
+export function splitBankAccount(value: string): { bankAccount: string | null; iban: string | null } {
+  if (!filled(value)) return { bankAccount: null, iban: null };
+  if (isValidIban(value)) return { bankAccount: null, iban: normalizeIban(value) };
+  return { bankAccount: value.trim(), iban: null };
+}
+
 /**
- * The employee's file (employment type, bank, emergency contact, leave allowance, end of a contract) as the save
- * function takes it, or null when the form holds nothing beyond what a file-less employee already has (full time,
- * 30 days): the screens then do not open a file for nothing.
+ * The employee's file (how the salary is paid, employment type, emergency contact, leave allowance, end of a
+ * contract) as the save function takes it, or null when the form holds nothing beyond what a file-less employee
+ * already has (paid in cash, full time, 30 days): the screens then do not open a file for nothing.
  */
 export function planEmployeeFile(form: ContactFormState): EmployeeFileInput | null {
   if (form.businessRole !== 'EMPLOYEE') return null;
@@ -346,10 +380,13 @@ export function planEmployeeFile(form: ContactFormState): EmployeeFileInput | nu
   const days = filled(e.annualLeaveDays) ? parseAmountInput(e.annualLeaveDays) : DEFAULT_ANNUAL_LEAVE_DAYS;
   const timeBound = e.employmentType === 'CONTRACT' || e.employmentType === 'TEMPORARY';
   const contractEnd = timeBound && filled(e.contractEnd) ? e.contractEnd : null;
+  const bank = e.payMethod === 'BANK';
+  const account = bank ? splitBankAccount(e.bankAccount) : { bankAccount: null, iban: null };
+  const bankName = bank && filled(e.bankName) ? e.bankName.trim() : null;
   const empty =
     e.employmentType === 'FULL_TIME' &&
     !contractEnd &&
-    !filled(e.bankName) && !filled(e.bankAccount) && !filled(e.iban) &&
+    !bankName && !account.bankAccount && !account.iban &&
     !filled(e.emergencyName) && !filled(e.emergencyPhone) &&
     (!Number.isFinite(days) || days === DEFAULT_ANNUAL_LEAVE_DAYS);
   if (empty) return null;
@@ -357,9 +394,9 @@ export function planEmployeeFile(form: ContactFormState): EmployeeFileInput | nu
     employmentType: e.employmentType,
     nationalId: filled(form.id_number) ? form.id_number.trim() : null,
     contractEnd,
-    bankName: filled(e.bankName) ? e.bankName.trim() : null,
-    bankAccount: filled(e.bankAccount) ? e.bankAccount.trim() : null,
-    iban: filled(e.iban) ? normalizeIban(e.iban) : null,
+    bankName,
+    bankAccount: account.bankAccount,
+    iban: account.iban,
     emergencyName: filled(e.emergencyName) ? e.emergencyName.trim() : null,
     emergencyPhone: normalizePhoneForSave(e.emergencyPhone),
     annualLeaveDays: Number.isFinite(days) ? days : DEFAULT_ANNUAL_LEAVE_DAYS,

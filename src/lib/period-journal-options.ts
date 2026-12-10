@@ -354,6 +354,9 @@ export type JournalData = {
   currentPeriodCount: number;
   futurePeriodTotal: number;
   futurePeriodCount: number;
+  /** entries whose description names no rent month (GENERAL): in none of the three above */
+  generalPeriodTotal: number;
+  generalPeriodCount: number;
   bankGroups: JournalBankGroup[];
   categoriesSummary: { name: string; code: string; count: number; total: number }[];
   paymentMethodsSummary: { method: string; labelAr: string; count: number; total: number }[];
@@ -373,7 +376,7 @@ const METHOD_SUMMARY_LABEL: Record<string, string> = {
  */
 export function buildJournalData(rows: readonly JournalTx[], account: { name_ar: string; code: string } | null): JournalData {
   let grand = 0;
-  const split = { PRIOR: { m: 0, n: 0 }, CURRENT: { m: 0, n: 0 }, FUTURE: { m: 0, n: 0 } };
+  const split = { PRIOR: { m: 0, n: 0 }, CURRENT: { m: 0, n: 0 }, FUTURE: { m: 0, n: 0 }, GENERAL: { m: 0, n: 0 } };
   const banks = new Map<string, { g: JournalBankGroup; millis: number }>();
   const cats = new Map<string, { name: string; code: string; count: number; millis: number }>();
   const methods = new Map<string, { labelAr: string; count: number; millis: number }>();
@@ -382,10 +385,9 @@ export function buildJournalData(rows: readonly JournalTx[], account: { name_ar:
     const a = amountMillis(t);
     grand += a;
     const target = targetOf(t);
-    if (target.target_month_status === 'PRIOR' || target.target_month_status === 'CURRENT' || target.target_month_status === 'FUTURE') {
-      split[target.target_month_status].m += a;
-      split[target.target_month_status].n += 1;
-    }
+    // every entry lands in exactly one bucket, so the four add up to the grand total
+    split[target.target_month_status].m += a;
+    split[target.target_month_status].n += 1;
 
     const mKey = txMethod(t);
     const mc = methods.get(mKey) ?? { labelAr: METHOD_SUMMARY_LABEL[mKey] || mKey, count: 0, millis: 0 };
@@ -459,6 +461,8 @@ export function buildJournalData(rows: readonly JournalTx[], account: { name_ar:
     currentPeriodCount: split.CURRENT.n,
     futurePeriodTotal: split.FUTURE.m / 1000,
     futurePeriodCount: split.FUTURE.n,
+    generalPeriodTotal: split.GENERAL.m / 1000,
+    generalPeriodCount: split.GENERAL.n,
     bankGroups,
     categoriesSummary: [...cats.values()].map((c) => ({ name: c.name, code: c.code, count: c.count, total: c.millis / 1000 })).sort((x, y) => y.total - x.total),
     paymentMethodsSummary: [...methods.entries()].map(([method, v]) => ({ method, labelAr: v.labelAr, count: v.count, total: v.millis / 1000 })),

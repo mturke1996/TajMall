@@ -14,6 +14,7 @@ import { TajMallPdfToolbar } from '@/features/pdf/taj-mall-pdf-toolbar';
 import { formatMoney, todayISODate, arabicCount } from '@/lib/utils';
 import { useHighlightScroll } from '@/lib/hooks/use-highlight-scroll';
 import { transactionHighlightDomId } from '@/components/data/transactions-table';
+import { isCountedTransaction } from '@/lib/contacts/contact-transactions';
 
 export default function TransactionsPage() {
   const searchParams = useSearchParams();
@@ -54,14 +55,18 @@ export default function TransactionsPage() {
   // 2. Text search
   const searched = useMemo(() => filterTransactions(dateFiltered, query), [dateFiltered, query]);
   const isFiltered = Boolean(query.trim()) || datePreset !== 'all';
+  // new filters take the tables back to their first page; a refetch or a deleted row keeps the page
+  // (each tab has its own table, mounted only while its tab is open, so the tab itself needs no part in it)
+  const tableResetKey = `${datePreset}|${contactFilter ?? ''}|${query.trim()}`;
 
   // 3. Split by kind
   const revenues = useMemo(() => searched.filter((r) => r.kind === 'REVENUE'), [searched]);
   const expenses = useMemo(() => searched.filter((r) => r.kind === 'EXPENSE'), [searched]);
 
-  // Totals
-  const revTotal = revenues.reduce((s, r) => s + Number(r.amount), 0);
-  const expTotal = expenses.reduce((s, r) => s + Number(r.amount), 0);
+  // Totals — only POSTED / RECONCILED count (drafts and voided rows are listed, never summed),
+  // the same rule the ledger and the PDF use.
+  const revTotal = revenues.filter(isCountedTransaction).reduce((s, r) => s + Number(r.amount), 0);
+  const expTotal = expenses.filter(isCountedTransaction).reduce((s, r) => s + Number(r.amount), 0);
 
   // PDF
   const pdfRows = tab === 'revenues' ? revenues : tab === 'expenses' ? expenses : searched;
@@ -161,13 +166,13 @@ export default function TransactionsPage() {
 
           {/* Tables */}
           <TabsContent value="all" className="mt-4">
-            <TransactionsTable rows={searched} loading={isLoading} error={tableError} onRetry={retry} highlightId={highlightId} isFiltered={isFiltered} tableId="transactions-all" />
+            <TransactionsTable rows={searched} loading={isLoading} error={tableError} onRetry={retry} highlightId={highlightId} isFiltered={isFiltered} tableId="transactions-all" resetKey={tableResetKey} />
           </TabsContent>
           <TabsContent value="revenues" className="mt-4">
-            <TransactionsTable rows={revenues} loading={isLoading} error={tableError} onRetry={retry} kindFilter="REVENUE" highlightId={highlightId} isFiltered={isFiltered} tableId="transactions-revenues" />
+            <TransactionsTable rows={revenues} loading={isLoading} error={tableError} onRetry={retry} kindFilter="REVENUE" highlightId={highlightId} isFiltered={isFiltered} tableId="transactions-revenues" resetKey={tableResetKey} />
           </TabsContent>
           <TabsContent value="expenses" className="mt-4">
-            <TransactionsTable rows={expenses} loading={isLoading} error={tableError} onRetry={retry} kindFilter="EXPENSE" highlightId={highlightId} isFiltered={isFiltered} tableId="transactions-expenses" />
+            <TransactionsTable rows={expenses} loading={isLoading} error={tableError} onRetry={retry} kindFilter="EXPENSE" highlightId={highlightId} isFiltered={isFiltered} tableId="transactions-expenses" resetKey={tableResetKey} />
           </TabsContent>
         </Tabs>
       </div>

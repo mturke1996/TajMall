@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ClipboardList, KeyRound, Loader2, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
@@ -34,6 +34,8 @@ export default function CashboxCountPage() {
   const setPin = useSetCashboxInventoryPin();
   const apply = useApplyCashboxInventory();
   const confirm = useConfirm();
+  // one apply at a time: a double tap during the balance re-read or the confirm would post the adjustment twice
+  const applying = useRef(false);
 
   const [counts, setCounts] = useState<Record<string, string>>({});
   const [pin, setPinValue] = useState('');
@@ -84,6 +86,16 @@ export default function CashboxCountPage() {
   }
 
   async function handleApply() {
+    if (applying.current) return;
+    applying.current = true;
+    try {
+      await applyCount();
+    } finally {
+      applying.current = false;
+    }
+  }
+
+  async function applyCount() {
     if (!pinSet) {
       toast.error('اضبط الرقم السري أولاً');
       return;
@@ -128,8 +140,8 @@ export default function CashboxCountPage() {
     });
     if (!ok) return;
 
-    apply.mutate(
-      {
+    try {
+      const res = await apply.mutateAsync({
         pin,
         counts: entered.map((r) => ({
           cashbox_id: r.row.id,
@@ -137,20 +149,17 @@ export default function CashboxCountPage() {
         })),
         notes: notes.trim() || undefined,
         countDate,
-      },
-      {
-        onSuccess: (res) => {
-          setPinValue('');
-          setCounts({});
-          if (res.adjusted === 0) {
-            toast.success('الجرد محفوظ — الأرصدة كانت مطابقة');
-          } else {
-            toast.success(`تم ترحيل تسوية ${res.adjusted} خزينة`);
-          }
-        },
-        onError: (e) => toast.error(friendlyError(e, 'تعذّر اعتماد الجرد')),
-      },
-    );
+      });
+      setPinValue('');
+      setCounts({});
+      if (res.adjusted === 0) {
+        toast.success('الجرد محفوظ — الأرصدة كانت مطابقة');
+      } else {
+        toast.success(`تم ترحيل تسوية ${res.adjusted} خزينة`);
+      }
+    } catch (e) {
+      toast.error(friendlyError(e, 'تعذّر اعتماد الجرد'));
+    }
   }
 
   if (roleLoading) {

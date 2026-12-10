@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, Plus, Save, Trash2 } from 'lucide-react';
@@ -39,27 +39,29 @@ export default function NewReceiptPage() {
   const { data: revenueCategories = [] } = useCategories('REVENUE');
 
   const { data: existingReceipts } = useReceiptVouchers();
-  const [number, setNumber] = useState(() => formatSuggestedDocNumber('RCV', 1));
-  const [numberTouched, setNumberTouched] = useState(false);
-  // suggest the next free number once the existing receipts are known, unless the user typed one
-  useEffect(() => {
-    if (numberTouched || !existingReceipts) return;
-    setNumber(nextDocNumber('RCV', existingReceipts.map((r) => r.receipt_number)));
-  }, [existingReceipts, numberTouched]);
+  // the next free number once the existing receipts are known, unless the user typed one
+  const [typedNumber, setTypedNumber] = useState<string | null>(null);
+  const suggestedNumber = useMemo(
+    () =>
+      existingReceipts
+        ? nextDocNumber('RCV', existingReceipts.map((r) => r.receipt_number))
+        : formatSuggestedDocNumber('RCV', 1),
+    [existingReceipts],
+  );
+  const number = typedNumber ?? suggestedNumber;
   const [receiptDate, setReceiptDate] = useState(() => todayISODate());
   const [payer, setPayer] = useState('');
-  const [cashboxId, setCashboxId] = useState('');
-  const [categoryId, setCategoryId] = useState('');
+  const [cashboxChoice, setCashboxId] = useState('');
+  const [categoryChoice, setCategoryId] = useState('');
+  // the one picked, else the preferred cash box / first revenue item of whatever list has arrived
+  const cashboxId = cashboxChoice || preferredCashboxId(cashboxes);
+  const categoryId = categoryChoice || revenueCategories[0]?.id || '';
   const [method, setMethod] = useState<ReceiptVoucherPdfModel['method']>('نقدي');
   const [bank, setBank] = useState('');
   const [account, setAccount] = useState('');
   const [notes, setNotes] = useState('');
   const [lines, setLines] = useState([{ description: '', amount: '' }]);
 
-  useEffect(() => {
-    if (cashboxes.length && !cashboxId) setCashboxId(preferredCashboxId(cashboxes));
-    if (revenueCategories.length && !categoryId) setCategoryId(revenueCategories[0]!.id);
-  }, [cashboxes, revenueCategories, cashboxId, categoryId]);
 
   const totalAmount = useMemo(
     () =>
@@ -119,18 +121,23 @@ export default function NewReceiptPage() {
       toast.error('أضف بنداً بمبلغ أكبر من صفر');
       return;
     }
-    await createReceipt.mutateAsync({
-      receipt_number: number,
-      receipt_date: receiptDate,
-      payer_name: payer,
-      cashbox_id: cashboxId || undefined,
-      category_id: categoryId || undefined,
-      method: receiptUiMethodToPaymentMethod(method),
-      bank_name: bank,
-      account_number: account,
-      notes,
-      lines: normalizedLines,
-    });
+    try {
+      await createReceipt.mutateAsync({
+        receipt_number: number,
+        receipt_date: receiptDate,
+        payer_name: payer,
+        cashbox_id: cashboxId || undefined,
+        category_id: categoryId || undefined,
+        method: receiptUiMethodToPaymentMethod(method),
+        bank_name: bank,
+        account_number: account,
+        notes,
+        lines: normalizedLines,
+      });
+    } catch {
+      // the hook already showed the error; the form stays filled so it can be saved again
+      return;
+    }
     router.push('/documents/receipts');
   }
 
@@ -189,8 +196,7 @@ export default function NewReceiptPage() {
                 id="num"
                 value={number}
                 onChange={(e) => {
-                  setNumberTouched(true);
-                  setNumber(e.target.value);
+                  setTypedNumber(e.target.value);
                 }}
                 dir="ltr"
               />

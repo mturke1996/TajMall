@@ -146,13 +146,13 @@ export function MonthSwitcher({ month, onChange }: { month: string; onChange: (m
 }
 
 const RUN_STEPS: Array<{ key: string; label: string }> = [
-  { key: 'prepare', label: 'إعداد الكشف' },
-  { key: 'approve', label: 'الاعتماد' },
-  { key: 'post', label: 'الترحيل للدفاتر' },
-  { key: 'pay', label: 'صرف الرواتب' },
+  { key: 'prepare', label: 'تجهيز رواتب الشهر' },
+  { key: 'review', label: 'مراجعة' },
+  { key: 'post', label: 'اعتماد وترحيل' },
+  { key: 'pay', label: 'صرف' },
 ];
 
-/** Where the month stands: prepared → approved → posted → paid. */
+/** Where the month stands: prepared → reviewed → approved and posted → paid. */
 export function RunSteps({
   status,
   fullyPaid,
@@ -161,6 +161,7 @@ export function RunSteps({
   fullyPaid: boolean;
 }) {
   const done =
+    // a draft is being reviewed; an approved month still has to be posted, which is the same step
     status === null ? 0 : status === 'DRAFT' ? 1 : status === 'APPROVED' ? 2 : fullyPaid ? 4 : 3;
   return (
     <ol className="flex flex-wrap items-center gap-x-2 gap-y-2 text-[12.5px]" aria-label="مراحل كشف الرواتب">
@@ -168,7 +169,7 @@ export function RunSteps({
         const complete = i < done;
         const current = i === done;
         return (
-          <li key={step.key} className="flex items-center gap-2">
+          <li key={step.key} className="flex items-center gap-2" aria-current={current ? 'step' : undefined}>
             <span
               className={cn(
                 'grid h-6 w-6 place-items-center rounded-full border text-[11px] font-semibold tabular-nums',
@@ -182,6 +183,7 @@ export function RunSteps({
             </span>
             <span className={cn(complete || current ? 'text-foreground' : 'text-ink-mute', current && 'font-semibold')}>
               {step.label}
+              {complete && <span className="sr-only"> (تمّت)</span>}
             </span>
             {i < RUN_STEPS.length - 1 && <span className="mx-1 h-px w-6 bg-border" aria-hidden />}
           </li>
@@ -254,8 +256,7 @@ export function PayrollSchemaMissing() {
         <div className="flex flex-col gap-1">
           <h2 className="text-[15px] font-semibold">الرواتب غير مفعّلة بعد</h2>
           <p className="text-[13px] leading-relaxed text-ink-mute">
-            تحتاج قاعدة البيانات إلى تحديث قبل استخدام كشوف الرواتب والسلف والمكافآت. أبلغ مسؤول النظام. إلى ذلك الحين تُسجَّل
-            الرواتب كمصروف من قائمة الموظفين.
+            تحتاج قاعدة البيانات إلى تحديث قبل استخدام الرواتب والسلف والمكافآت. أبلغ مسؤول النظام.
           </p>
         </div>
       </div>

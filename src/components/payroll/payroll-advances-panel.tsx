@@ -173,6 +173,7 @@ export function PayrollAdvancesPanel({
           tableId="payroll-advances"
           caption="سلف الموظفين"
           data={visible}
+          resetKey={showClosed ? 'closed' : 'open'}
           columns={columns}
           getRowId={(a) => a.id}
           loading={isLoading}

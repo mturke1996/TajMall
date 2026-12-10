@@ -6,6 +6,7 @@ import { qk } from "@/lib/db/queries";
 import { invalidateMoneyQueries } from "@/lib/db/invalidate";
 import { fetchAllPages } from "@/lib/db/fetch-all";
 import { NEEDS_DB_UPDATE, friendlyError } from "@/lib/user-messages";
+import { libyaDateParts } from "@/lib/utils";
 
 /**
  * Payroll read models and actions (migration 080).
@@ -120,9 +121,10 @@ export const ADJUSTMENT_IS_ADDITION: Record<PayrollAdjustmentKind, boolean> = {
   OTHER_DEDUCTION: false,
 };
 
+/** Where a month's payroll stands, in the words of its steps: prepared and under review, approved, posted. */
 export const RUN_STATUS_LABEL: Record<PayrollRunStatus, string> = {
-  DRAFT: "مسودة",
-  APPROVED: "معتمد",
+  DRAFT: "قيد المراجعة",
+  APPROVED: "معتمد، لم يُرحَّل",
   POSTED: "مُرحَّل",
 };
 
@@ -150,7 +152,8 @@ export const pqk = {
   employeeAdvances: (employeeId: string) => ["payroll", "advances", "employee", employeeId] as const,
   advances: ["payroll", "advances"] as const,
   runDifferences: (runId: string | null) => ["payroll", "run_differences", runId ?? "none"] as const,
-  outstandingLines: ["payroll", "outstanding_lines"] as const,
+  postedLines: ["payroll", "posted_lines"] as const,
+  employeePayments: (employeeId: string) => ["payroll", "payments", "employee", employeeId] as const,
   pendingAdjustments: ["payroll", "adjustments", "pending"] as const,
 };
 
@@ -252,11 +255,16 @@ export function usePayrollAdjustments(month: string | null) {
     retry: noRetryWhenMissing,
     queryFn: async () => {
       const supabase = createSupabaseBrowserClient();
-      let q = supabase.from("payroll_adjustments").select("*").order("created_at", { ascending: false });
-      if (month) q = q.eq("period_month", month);
-      const { data, error } = await q;
-      if (error) throw error;
-      return (data as PayrollAdjustment[]) ?? [];
+      // page by page: PostgREST stops at 1000 rows, and every adjustment counts in the month's totals
+      return fetchAllPages<PayrollAdjustment>((from, to) => {
+        let q = supabase
+          .from("payroll_adjustments")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: true });
+        if (month) q = q.eq("period_month", month);
+        return q.range(from, to);
+      });
     },
   });
 }
@@ -268,12 +276,14 @@ export function usePayrollAdvances(enabled = true) {
     retry: noRetryWhenMissing,
     queryFn: async () => {
       const supabase = createSupabaseBrowserClient();
-      const { data, error } = await supabase
-        .from("payroll_advances_status")
-        .select("*")
-        .order("issued_on", { ascending: false });
-      if (error) throw error;
-      return (data as PayrollAdvance[]) ?? [];
+      return fetchAllPages<PayrollAdvance>((from, to) =>
+        supabase
+          .from("payroll_advances_status")
+          .select("*")
+          .order("issued_on", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to),
+      );
     },
   });
 }
@@ -313,13 +323,14 @@ export function useEmployeeAdvances(employeeId: string | null) {
 }
 
 /**
- * Posted payroll lines of every employee with something still to pay, oldest month first: what the employees
- * directory shows as «المستحق الآن» and what its «سداد راتب» action pays. Managers and cashiers only (the view
- * returns nothing to other roles), so pass `enabled: false` for them rather than showing an empty answer.
+ * Every posted payroll line of every employee, oldest month first: what the employees directory reads for «المستحق
+ * الآن» (lines with something left to pay) and «آخر راتب صُرف». A small business has a few lines a month, so all of
+ * them are read. Managers and cashiers only (the view returns nothing to other roles), so pass `enabled: false` for
+ * them rather than showing an empty answer.
  */
-export function useOutstandingPayrollLines(enabled = true) {
+export function usePostedPayrollLines(enabled = true) {
   return useQuery<PayrollRunLine[]>({
-    queryKey: pqk.outstandingLines,
+    queryKey: pqk.postedLines,
     enabled,
     retry: noRetryWhenMissing,
     queryFn: async () => {
@@ -329,8 +340,40 @@ export function useOutstandingPayrollLines(enabled = true) {
           .from("payroll_run_lines_status")
           .select("*")
           .eq("run_status", "POSTED")
-          .gt("outstanding", 0)
           .order("period_month", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to),
+      );
+    },
+  });
+}
+
+export type PayrollPayment = {
+  id: string;
+  run_line_id: string;
+  transaction_id: string | null;
+  amount: string;
+  paid_on: string;
+  cashbox_id: string | null;
+  created_at: string;
+};
+
+/** The salary payments of one employee (one row per payment of a payroll line), for the employee's statement. */
+export function useEmployeePayrollPayments(employeeId: string | null, lineIds: readonly string[]) {
+  const ids = [...lineIds].sort();
+  return useQuery<PayrollPayment[]>({
+    queryKey: [...pqk.employeePayments(employeeId ?? "none"), ids.join(",")],
+    enabled: Boolean(employeeId),
+    retry: noRetryWhenMissing,
+    queryFn: async () => {
+      if (ids.length === 0) return [];
+      const supabase = createSupabaseBrowserClient();
+      return fetchAllPages<PayrollPayment>((from, to) =>
+        supabase
+          .from("payroll_payments")
+          .select("id, run_line_id, transaction_id, amount, paid_on, cashbox_id, created_at")
+          .in("run_line_id", ids)
+          .order("paid_on", { ascending: true })
           .order("id", { ascending: true })
           .range(from, to),
       );
@@ -489,14 +532,6 @@ export function usePreparePayrollRun() {
   return usePayrollRpc<{ month: string }, PreparedRunSummary>("payroll_prepare_run", (a) => ({ p_month: a.month }));
 }
 
-export function useApprovePayrollRun() {
-  return usePayrollRpc<{ runId: string }>("payroll_approve_run", (a) => ({ p_run_id: a.runId }));
-}
-
-export function usePostPayrollRun() {
-  return usePayrollRpc<{ runId: string }, string>("payroll_post_run", (a) => ({ p_run_id: a.runId }));
-}
-
 export function useReversePayrollRun() {
   return usePayrollRpc<{ runId: string; reason: string }>("payroll_reverse_run", (a) => ({
     p_run_id: a.runId,
@@ -558,6 +593,68 @@ export function usePayPayrollLines() {
   });
 }
 
+export type FinishMonthStep = "prepare" | "approve" | "post";
+
+/**
+ * Finishes a payroll month so its salaries can be paid: prepares it (again), approves it and posts it, in that
+ * order, each step through its own database function with all its checks. `steps` says where to start (see
+ * `finishSteps`); `runId` is needed when it does not start by preparing. Stops at the first refusal and says which
+ * step it was, so the screen can tell the person what was done and what was not.
+ */
+export function useFinishPayrollMonth() {
+  const qc = useQueryClient();
+  return useMutation<{ runId: string; done: FinishMonthStep[] }, FinishMonthError, { month: string; runId: string | null; steps: FinishMonthStep[] }>({
+    mutationFn: async ({ month, runId, steps }) => {
+      const supabase = createSupabaseBrowserClient();
+      let id = runId;
+      const done: FinishMonthStep[] = [];
+      for (const step of steps) {
+        if (step === "prepare") {
+          const { data, error } = await supabase.rpc("payroll_prepare_run", { p_month: month });
+          if (error) throw new FinishMonthError(step, done, error);
+          id = (data as PreparedRunSummary | null)?.run_id ?? id;
+        } else {
+          if (!id) throw new FinishMonthError(step, done, new Error("كشف الشهر غير موجود. جهّز رواتب الشهر أولاً."));
+          const fn = step === "approve" ? "payroll_approve_run" : "payroll_post_run";
+          const { error } = await supabase.rpc(fn, { p_run_id: id });
+          if (error) throw new FinishMonthError(step, done, error);
+        }
+        done.push(step);
+      }
+      if (!id) throw new FinishMonthError("prepare", done, new Error("كشف الشهر غير موجود."));
+      return { runId: id, done };
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: pqk.all });
+      qc.invalidateQueries({ queryKey: qk.employees });
+      invalidateMoneyQueries(qc);
+    },
+  });
+}
+
+const STEP_LABEL: Record<FinishMonthStep, string> = { prepare: "تجهيز الرواتب", approve: "الاعتماد", post: "الترحيل" };
+
+/** A step of finishing a month that the database refused, with the steps already done before it. */
+export class FinishMonthError extends Error {
+  readonly step: FinishMonthStep;
+  readonly done: readonly FinishMonthStep[];
+  readonly reason: unknown;
+
+  constructor(step: FinishMonthStep, done: readonly FinishMonthStep[], reason: unknown) {
+    super(payrollErrorMessage(reason));
+    this.name = "FinishMonthError";
+    this.step = step;
+    this.done = [...done];
+    this.reason = reason;
+  }
+
+  /** «توقف عند الاعتماد: …» plus what was already done, in one sentence. */
+  describe(): string {
+    const before = this.done.length ? ` تمّ قبل ذلك: ${this.done.map((d) => STEP_LABEL[d]).join(" ثم ")}.` : "";
+    return `توقف عند ${STEP_LABEL[this.step]}: ${this.message}${before}`;
+  }
+}
+
 /** The structure in force for a month: the latest one that starts on or before the month's end. */
 export function structureForMonth(
   structures: PayrollSalaryStructure[],
@@ -579,12 +676,14 @@ export function structureTotal(s: PayrollSalaryStructure | null): number {
   );
 }
 
+/** The month it is now in Libya ("YYYY-MM"), whatever time zone the device is set to. */
 export function currentMonthKey(d = new Date()): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  const { year, month } = libyaDateParts(d);
+  return `${year}-${String(month).padStart(2, "0")}`;
 }
 
 export function shiftMonth(month: string, delta: number): string {
   const [y, m] = month.split("-").map(Number);
-  const d = new Date(y, m - 1 + delta, 1);
-  return currentMonthKey(d);
+  const d = new Date(Date.UTC(y, m - 1 + delta, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }

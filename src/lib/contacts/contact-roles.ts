@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import type { ContactRow, TransactionWithRelations, ContactKind } from '@/lib/db/types';
 import { extractTargetRentMonth } from '@/lib/period-journal-entry';
+import { monthMentions } from '@/lib/rent-month-text';
 import { getCountedContactTransactions } from '@/lib/contacts/contact-transactions';
 import { composeNotes, readTags, visibleNotes } from '@/lib/contacts/contact-tags';
 import { todayISODate } from '@/lib/utils';
@@ -348,16 +349,10 @@ export function landlordMonthName(monthNum: number): string {
  */
 export function landlordPaymentMonthKey(tx: { description?: string | null; tx_date: string }): string {
   const paidIn = String(tx.tx_date ?? '').slice(0, 7);
+  // extractTargetRentMonth applies the shared year rule (rent-month-text.ts): the year written next to the month,
+  // otherwise the occurrence nearest the payment date
   const target = extractTargetRentMonth(tx.description, tx.tx_date);
   if (!target.target_rent_month || !target.target_rent_month_key) return paidIn;
-  // the same year test as extractTargetRentMonth: a year in the text decides, otherwise the nearest one does
-  if (!/\b202\d\b/.test(tx.description ?? '') &&/^\d{4}-(0[1-9]|1[0-2])$/.test(paidIn)) {
-    const month = Number(target.target_rent_month_key.slice(5, 7));
-    const ahead = month - Number(paidIn.slice(5, 7));
-    const paidYear = Number(paidIn.slice(0, 4));
-    const year = ahead > 6 ? paidYear - 1 : ahead < -6 ? paidYear + 1 : paidYear;
-    return `${year}-${String(month).padStart(2, '0')}`;
-  }
   return target.target_rent_month_key;
 }
 
@@ -374,7 +369,9 @@ export function landlordPaymentDescription(landlordName: string, monthKey: strin
   const base = `سداد إيجار شهر ${ARABIC_MONTHS[m - 1]} ${y}`;
   if (!name) return base;
   const full = `${base} للمؤجر ${name}`;
-  // a date far from the month: only the words can make the text read as that month
+  // a name holding a month word ("مؤسسة 7 أكتوبر") would add a second month to the text, which the month engine
+  // would split the payment over; and, a date far from the month, only the words can make it read as that month
+  if (monthMentions(name).length > 0) return base;
   return landlordPaymentMonthKey({ description: full, tx_date: '1999-06-15' }) === monthKey ? full : base;
 }
 

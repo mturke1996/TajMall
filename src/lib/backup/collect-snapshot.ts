@@ -3,6 +3,7 @@ import { normalizeRole } from '@/lib/permissions';
 import {
   COLD_BACKUP_TABLES,
   PAGE_SIZE,
+  coldBackupOrderKey,
   coldBackupSelect,
   type ColdBackupTable,
 } from './tables';
@@ -30,6 +31,9 @@ async function fetchAllRows(
     const { data, error } = await supabase
       .from(table)
       .select(coldBackupSelect(table))
+      // Stable ordering is required for correct offset pagination: without it
+      // Postgres may return rows in a different order per page (skips/dupes).
+      .order(coldBackupOrderKey(table), { ascending: true })
       .range(from, to);
 
     if (error) {
@@ -46,9 +50,11 @@ async function fetchAllRows(
     }
 
     const batch = ((data ?? []) as unknown) as Record<string, unknown>[];
+    // Loop until an empty page: PostgREST may cap pages below PAGE_SIZE
+    // (db-max-rows), so a short page does not prove we reached the end.
+    if (batch.length === 0) break;
     rows.push(...batch);
-    if (batch.length < PAGE_SIZE) break;
-    from += PAGE_SIZE;
+    from += batch.length;
   }
 
   return rows;

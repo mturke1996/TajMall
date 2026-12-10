@@ -1,4 +1,3 @@
-// @ts-nocheck
 /**
  * Shared print-safe palette and base page styles for every PDF template.
  * Mirrors the in-app editorial design system but optimised for print.

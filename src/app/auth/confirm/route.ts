@@ -30,7 +30,14 @@ export async function GET(request: Request) {
   };
 
   const token_hash = url.searchParams.get('token_hash');
-  const type = url.searchParams.get('type') as EmailOtpType | null;
+  // Only the two emailed links this app sends: a password reset and a staff invitation. Any other type
+  // (signup, magic link, email change) would let a link carrying someone else's token sign this browser
+  // into that other account (login CSRF), so it is refused before it reaches the auth service.
+  const rawType = url.searchParams.get('type');
+  const type: EmailOtpType | null = rawType === 'recovery' || rawType === 'invite' ? rawType : null;
+  if (url.searchParams.get('token_hash') && rawType && !type) {
+    return NextResponse.redirect(`${origin}/login/reset-password?error=unsupported_link`);
+  }
   const code = url.searchParams.get('code');
 
   const supabase = await createSupabaseServerClient();

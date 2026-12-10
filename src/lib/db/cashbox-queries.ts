@@ -48,7 +48,15 @@ export type CashboxLedgerPayload = {
   opening_balance: number;
   current_balance: number;
   rows: CashboxLedgerRow[];
+  /**
+   * True when the read stopped at LEDGER_ROW_CAP rows and older movements were left out: totals and the
+   * running balance on screen then cover only the rows shown, and the screen must say so.
+   */
+  truncated?: boolean;
 };
+
+/** The most movements one ledger read pulls into the browser. */
+export const LEDGER_ROW_CAP = 100_000;
 
 const TRANSFER_SELECT =
   '*, from_cashbox:cashboxes!cash_transfers_from_cashbox_id_fkey(id,code,name_ar,kind), to_cashbox:cashboxes!cash_transfers_to_cashbox_id_fkey(id,code,name_ar,kind)';
@@ -90,7 +98,12 @@ export async function fetchCashboxLedger(cashboxId: string, pageSize = 500): Pro
   const supabase = createSupabaseBrowserClient();
   let first: CashboxLedgerPayload | null = null;
   const rows: CashboxLedgerPayload['rows'] = [];
-  for (let offset = 0; offset < 100_000; offset += pageSize) {
+  let truncated = false;
+  for (let offset = 0; ; offset += pageSize) {
+    if (offset >= LEDGER_ROW_CAP) {
+      truncated = true;
+      break;
+    }
     const { data, error } = await supabase.rpc('get_cashbox_ledger', {
       p_cashbox_id: cashboxId,
       p_limit: pageSize,
@@ -108,6 +121,7 @@ export async function fetchCashboxLedger(cashboxId: string, pageSize = 500): Pro
     ...payload,
     opening_balance: Number(payload.opening_balance),
     current_balance: Number(payload.current_balance),
+    truncated,
     rows: rows.map((r) => ({
       ...r,
       signed_amount: Number(r.signed_amount),

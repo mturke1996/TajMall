@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase/server';
 import { normalizeRole } from '@/lib/permissions';
 import { isJsonRequest, isSameOriginRequest } from '@/lib/supabase/request-guard';
+import { writeAdminAudit } from '@/lib/supabase/admin-audit';
 
 const schema = z.object({
   user_id: z.uuid('معرّف مستخدم غير صالح'),
@@ -86,6 +87,15 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'لم يُعثر على المستخدم' }, { status: 404 });
     }
 
+    // an owner's password is never set by someone else, not even another owner: one owner could
+    // otherwise take over the other's account silently. An owner who forgot it uses the emailed link.
+    if (normalizeRole(targetProfile.role) === 'owner') {
+      return NextResponse.json(
+        { error: 'لا تُعيَّن كلمة مرور حساب مالك من حساب آخر — يستخدم صاحبه «نسيت كلمة المرور» من صفحة الدخول' },
+        { status: 403 },
+      );
+    }
+
     const { error: updateErr } = await admin.auth.admin.updateUserById(user_id, {
       password,
     });
@@ -97,11 +107,18 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
 
-    // سجل تدقيق على الخادم (معرّفات فقط، لا كلمة مرور)
-    console.info(
-      '[audit] admin.reset_password',
-      JSON.stringify({ actor: caller.id, target: user_id, targetRole: normalizeRole(targetProfile.role) }),
-    );
+    // سجل تدقيق على الخادم وفي سجل النشاط (معرّفات فقط، لا كلمة مرور)
+    const targetRole = normalizeRole(targetProfile.role);
+    console.info('[audit] admin.reset_password', JSON.stringify({ actor: caller.id, target: user_id, targetRole }));
+    await writeAdminAudit(admin, {
+      action: 'UPDATE',
+      entityId: user_id,
+      entityLabel: 'كلمة مرور مستخدم',
+      summary: `عيّن المالك كلمة مرور جديدة لحساب (${targetRole})`,
+      actorId: caller.id,
+      actorRole: callerRole,
+      metadata: { event: 'admin.reset_password', target_role: targetRole },
+    });
 
     return NextResponse.json({ ok: true });
   } catch (e) {

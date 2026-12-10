@@ -31,7 +31,8 @@ import { landlordMonthName, landlordPaymentMonthKey } from '@/lib/contacts/conta
 import { readTags } from '@/lib/contacts/contact-tags';
 import { isCountedTransaction } from '@/lib/contacts/contact-transactions';
 import { extractTargetRentMonth } from '@/lib/period-journal-entry';
-import { arabicCount, todayISODate } from '@/lib/utils';
+import { arabicCount, libyaDateParts, todayISODate } from '@/lib/utils';
+import { type MonthMention, mentionMonthKey, monthMentions, paymentMonthOf } from '@/lib/rent-month-text';
 
 // ---------------------------------------------------------------- types
 
@@ -222,8 +223,10 @@ export function goLiveMonthOf(contacts: readonly { created_at?: string | null }[
     if (!c.created_at) continue;
     const at = new Date(c.created_at);
     if (Number.isNaN(at.getTime())) continue;
-    // local calendar day, the way every other date in the system is read
-    const month = todayISODate(at).slice(0, 7);
+    // the calendar day in Libya, whatever time zone the device is set to (a contact created at 23:30 UTC on
+    // the last day of a month was created on the 1st of the next month in Tripoli)
+    const { year, month: m } = libyaDateParts(at);
+    const month = `${year}-${String(m).padStart(2, '0')}`;
     if (first === null || month < first) first = month;
   }
   return first;
@@ -244,17 +247,14 @@ export function groupPaymentsByContact<T extends Pick<ObligationPayment, 'contac
 
 // ---------------------------------------------------------------- which months a payment names
 
-/** Same names, in the same spellings, as extractTargetRentMonth (verify-obligation-months keeps them in step). */
-const MONTH_NAMES: ReadonlyArray<readonly [string, number]> = [
-  ['يناير', 1], ['فبراير', 2], ['مارس', 3], ['أبريل', 4], ['ابريل', 4], ['مايو', 5], ['يونيو', 6],
-  ['يوليو', 7], ['أغسطس', 8], ['اغسطس', 8], ['سبتمبر', 9], ['أكتوبر', 10], ['اكتوبر', 10], ['نوفمبر', 11], ['ديسمبر', 12],
-];
 const RANGE_WORDS = /^(?:إلى|الى|حتى|لغاية|لغايه|-|–|—|~)$/;
 
 /**
  * The months a payment's description names, oldest first; empty when it names none. One month: exactly what
  * `landlordPaymentMonthKey` answers. Several months in one description (a list or a "from … to …" range) are
- * all returned.
+ * all returned, each with its own year: the year written right after it, otherwise the occurrence nearest the
+ * payment date ("سداد إيجار ديسمبر 2025 ويناير" paid 2026-01-10 → 2025-12 and 2026-01). The shared rules are in
+ * rent-month-text.ts.
  */
 export function namedMonthKeys(tx: { description?: string | null; tx_date: string }): string[] {
   const description = tx.description ?? '';
@@ -264,33 +264,13 @@ export function namedMonthKeys(tx: { description?: string | null; tx_date: strin
 
   // an exact month in digits settles it, as in extractTargetRentMonth
   const lower = description.toLowerCase();
-  if (/\b(202\d)-(0[1-9]|1[0-2])\b/.test(lower) || /\b(0?[1-9]|1[0-2])\/(202\d)\b/.test(lower)) return single;
+  if (/(?<!\d)(20\d\d)-(0[1-9]|1[0-2])(?!\d)/.test(lower) || /(?<![\d/])(0?[1-9]|1[0-2])\/(20\d\d)(?!\d)/.test(lower)) return single;
 
-  const hits: { at: number; end: number; month: number }[] = [];
-  for (const [name, month] of MONTH_NAMES) {
-    let from = 0;
-    for (;;) {
-      const at = lower.indexOf(name, from);
-      if (at < 0) break;
-      hits.push({ at, end: at + name.length, month });
-      from = at + name.length;
-    }
-  }
-  hits.sort((a, b) => a.at - b.at);
+  const hits = monthMentions(lower);
   if (new Set(hits.map((h) => h.month)).size < 2) return single;
 
-  const paidIn = String(tx.tx_date).slice(0, 7);
-  const textYear = /\b(202\d)\b/.exec(lower)?.[1];
-  const yearOf = (hit: { end: number; month: number }): number => {
-    const right = /^\s*(?:لعام|لسنة|عام|سنة)?\s*(202\d)\b/.exec(lower.slice(hit.end));
-    if (right) return Number(right[1]);
-    if (textYear) return Number(textYear);
-    if (!MONTH_KEY.test(paidIn)) return Number(new Date().getFullYear());
-    const ahead = hit.month - Number(paidIn.slice(5, 7));
-    const paidYear = Number(paidIn.slice(0, 4));
-    return ahead > 6 ? paidYear - 1 : ahead < -6 ? paidYear + 1 : paidYear;
-  };
-  const keyOf = (hit: { end: number; month: number }) => `${yearOf(hit)}-${String(hit.month).padStart(2, '0')}`;
+  const paid = paymentMonthOf(tx.tx_date);
+  const keyOf = (hit: MonthMention) => mentionMonthKey(hit, paid);
 
   const keys = new Set<string>();
   for (let i = 0; i < hits.length; i++) {
@@ -298,7 +278,7 @@ export function namedMonthKeys(tx: { description?: string | null; tx_date: strin
     keys.add(keyOf(hit));
     const next = hits[i + 1];
     // the words between two months, without a year or its «لعام»: «من يوليو 2026 إلى سبتمبر 2026» is a range too
-    const between = lower.slice(hit.end, next?.at ?? hit.end).replace(/\b202\d\b/g, ' ').replace(/(?:^|\s)(?:لعام|لسنة|عام|سنة)(?=\s|$)/g, ' ').trim();
+    const between = lower.slice(hit.end, next?.at ?? hit.end).replace(/\b20\d\d\b/g, ' ').replace(/(?:^|\s)(?:لعام|لسنة|عام|سنة)(?=\s|$)/g, ' ').trim();
     if (next && next.month !== hit.month && RANGE_WORDS.test(between)) {
       const a = monthIndex(keyOf(hit));
       const b = monthIndex(keyOf(next));
@@ -555,7 +535,7 @@ function view<T extends ObligationPayment>(a: Analysis<T>, keys: string[]): Obli
 /** The twelve months of a calendar year. */
 export function buildObligationYear<T extends ObligationPayment>(input: ObligationInput<T> & { year?: number }): ObligationView<T> {
   const a = analyze(input);
-  const year = input.year ?? (Number(a.currentMonth.slice(0, 4)) || new Date().getFullYear());
+  const year = input.year ?? (Number(a.currentMonth.slice(0, 4)) || libyaDateParts().year);
   return view(a, Array.from({ length: 12 }, (_, i) => `${String(year).padStart(4, '0')}-${String(i + 1).padStart(2, '0')}`));
 }
 

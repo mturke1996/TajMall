@@ -125,7 +125,7 @@ export function TenantRentCalendarPanel({
     const present = new Set(account.years.flatMap((y) => y.months.map((m) => m.kind)));
     return LEGEND_ORDER.filter((k) => present.has(k));
   }, [account.years]);
-  const dialogYears = years.length > 0 ? years : [currentYear()];
+  const dialogYears = useMemo(() => (years.length > 0 ? years : [currentYear()]), [years]);
   // months before the claim start are not owed and not missing: they say so, in the words of the claim start
   const claimMonth = claimStartMonth(resolvedClaimStart);
   const exemptReasons = useMemo(

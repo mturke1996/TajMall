@@ -395,9 +395,14 @@ function ContactFormBody({
             {role === 'LANDLORD' && <LandlordSection ctx={ctx} />}
             {role === 'CUSTOMER' && <CustomerSection ctx={ctx} />}
             {role === 'TENANT' && <TenantSection ctx={ctx} />}
-            {role === 'EMPLOYEE' && <EmployeeSections ctx={ctx} />}
-            <NotesSection ctx={ctx} />
-            <MoreSection ctx={ctx} />
+            {role === 'EMPLOYEE' ? (
+              <EmployeeSections ctx={ctx} />
+            ) : (
+              <>
+                <NotesSection ctx={ctx} />
+                <MoreSection ctx={ctx} />
+              </>
+            )}
           </div>
         </div>
 

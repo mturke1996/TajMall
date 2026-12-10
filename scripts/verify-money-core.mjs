@@ -411,6 +411,109 @@ check('lifetime rent figures from charges are unchanged', () => {
   assert.equal(k.openChargesCount, 2);
 });
 
+// ── regressions: separators, tolerances, gap years, duplicates, the Libyan clock ──
+const calendarFromCharges = await import('../src/lib/rent-calendar-from-charges.ts');
+const rentJournalLink = await import('../src/lib/rent-journal-link.ts');
+const calendarYears = await import('../src/lib/rent-calendar-years.ts');
+const reportPeriod = await import('../src/lib/report-period.ts');
+const journalReference = await import('../src/lib/journal-reference.ts');
+const currentMonth = await import('../src/lib/tenant-current-month.ts');
+const arabicPdf = await import('../src/features/pdf/arabicPDF.ts');
+
+check('amount field: "," groups thousands only in 3s, is a decimal mark before 1-2 digits, and is refused otherwise', () => {
+  assert.equal(parseAmountInput('1,250'), 1250);
+  assert.equal(parseAmountInput('12,345,678'), 12345678);
+  assert.equal(parseAmountInput('12,345,678.5'), 12345678.5);
+  assert.equal(parseAmountInput('1,25'), 1.25);
+  assert.equal(parseAmountInput('150,5'), 150.5);
+  assert.equal(parseAmountInput('0,125'), 0.125, 'a leading 0 cannot start a thousands group');
+  assert.equal(parseAmountInput('1٬250'), 1250, 'the Arabic thousands mark');
+  assert.equal(parseAmountInput('١٬٢٥٠٫٥'), 1250.5);
+  assert.equal(parseAmountInput('1 250'), 1250);
+  for (const bad of ['1234,567', '1,2345', '1٬5', '12,34,567', ',5', '1,', '1,250,5', '1.250,5', '1,2,3']) {
+    assert.ok(Number.isNaN(parseAmountInput(bad)), `"${bad}" read as ${parseAmountInput(bad)}`);
+  }
+});
+
+check('money tolerance is half a dirham: nine dirhams apart is never "equal"', () => {
+  assert.equal(utils.MONEY_EPSILON, 0.0005);
+  assert.ok(Math.abs(1000 - 1000.009) > utils.MONEY_EPSILON);
+  assert.ok(Math.abs(0.1 + 0.2 - 0.3) < utils.MONEY_EPSILON);
+  assert.equal(utils.roundMoney(0.1 + 0.2), 0.3);
+  assert.equal(utils.roundMoney(-1.0005), -1.001);
+});
+
+const rentCharge = (over = {}) => ({
+  id: 'c1', contract_id: 'L1', type: 'RENT', due_date: '2026-03-01', amount: 300.3, total_paid: 0, status: 'PARTIAL',
+  contract: { tenant: { id: 't1' }, tenant_id: 't1' }, rent_journal_links: [], journal: null, description: '', journal_entry_id: null, ...over,
+});
+const link = (amount, id) => ({ amount, journal_entry_id: id, journal: { status: 'POSTED', number: 1 } });
+
+check('rent calendar: links of 100.1 + 100.1 + 100.1 pay a 300.3 month in full (no binary shortfall)', () => {
+  const c = rentCharge({ rent_journal_links: [link(100.1, 'j1'), link(100.1, 'j2'), link(100.1, 'j3')] });
+  assert.equal(calendarFromCharges.effectiveRentPaidOnCharge(c), 300.3);
+  const cal = calendarFromCharges.buildRentCalendarFromCharges('t1', 2026, 300.3, [c]);
+  assert.equal(cal.months[2].status, 'paid');
+  const short = rentCharge({ rent_journal_links: [link(300.299, 'j1')] });
+  assert.equal(calendarFromCharges.buildRentCalendarFromCharges('t1', 2026, 300.3, [short]).months[2].status, 'partial', 'a dirham short is still partial');
+  assert.equal(typeof calendarFromCharges.applyRentTransactionsToCalendar, 'undefined', 'the unused 99%-is-paid overlay is gone');
+});
+
+check('rent journal link: two charges for one month keep the more-paid one, as the calendar does', () => {
+  const paid = rentCharge({ id: 'paid', status: 'PAID', total_paid: 300.3 });
+  const unpaid = rentCharge({ id: 'unpaid', status: 'UNPAID', total_paid: 0 });
+  assert.equal(rentJournalLink.rentChargesByMonth([paid, unpaid], 't1').get('2026-03').id, 'paid');
+  assert.equal(rentJournalLink.rentChargesByMonth([unpaid, paid], 't1').get('2026-03').id, 'paid');
+});
+
+check('rent years: a year with no charge between two that have one is still shown (2024, 2025, 2026)', () => {
+  atClock('2026-10-19T10:00:00Z', 'UTC', () => {
+    const charges = [rentCharge({ id: 'a', due_date: '2024-05-01' }), rentCharge({ id: 'b', due_date: '2026-02-01' })];
+    assert.deepEqual(calendarYears.deriveTenantRentYears(charges, null), [2026, 2025, 2024]);
+    assert.deepEqual(fromData.tenantRentYears(charges, null, null), [2026, 2025, 2024]);
+    assert.deepEqual(fromData.tenantRentYears([], null, '2023-04-01'), [2026, 2025, 2024, 2023]);
+    assert.deepEqual(calendarYears.deriveTenantRentYears([], 1), [2026], 'an implausible lease year is ignored');
+  });
+});
+
+check('report period: "this month" is the Libyan month, also at 00:30 on 1 January in Tripoli on a UTC server', () => {
+  atClock('2026-12-31T22:30:00Z', 'UTC', () => {
+    assert.deepEqual(reportPeriod.currentReportPeriod(), { year: 2027, month: 1, mode: 'month' });
+    assert.deepEqual(reportPeriod.parseReportPeriod(new URLSearchParams('')), { year: 2027, month: 1, mode: 'month' });
+    assert.deepEqual(reportPeriod.parseReportPeriod(new URLSearchParams('year=2026')), { year: 2026, month: 1, mode: 'month' });
+    assert.deepEqual(reportPeriod.parseReportPeriod(new URLSearchParams('year=2026&month=3.5')), { year: 2026, month: 1, mode: 'month' });
+  });
+});
+
+check('journal reference preview: the year comes from the date text, not a device west of UTC', () => {
+  atClock('2026-06-01T10:00:00Z', 'America/New_York', () => {
+    const entries = [{ entry_date: '2026-01-01', reference: 'JY-2026-00007' }, { entry_date: '2025-12-31', reference: 'JY-2025-00099' }];
+    assert.equal(journalReference.previewJournalReference('2026-01-01', entries), 'JY-2026-00008');
+  });
+});
+
+check('rent badge: 99.6% paid reads 99%, never 100% while part is missing; a sliver paid is at least 1%', () => {
+  assert.equal(currentMonth.rentPercentPaid(996, 1000), 99);
+  assert.equal(currentMonth.rentPercentPaid(1000, 1000), 100);
+  assert.equal(currentMonth.rentPercentPaid(2, 1000), 1);
+  assert.equal(currentMonth.rentPercentPaid(0, 1000), 0);
+  assert.equal(currentMonth.rentPercentPaid(300.3, 300.3), 100);
+  const p = currentMonth.getTenantCurrentMonthPresentation({ current_month_status: 'paid_partial', current_month_paid: '996', current_month_amount: '1000', monthly_rent: '1000' });
+  assert.equal(p.percentPaid, 99);
+  assert.equal(p.remaining, 4);
+});
+
+check('PDF dates: "2026-01-01" prints as 01/01/2026 on a device west of UTC', () => {
+  atClock('2026-06-01T10:00:00Z', 'America/New_York', () => {
+    assert.equal(arabicPdf.arDate('2026-01-01'), '01/01/2026');
+    assert.equal(arabicPdf.arDate('2026-01-31T23:30:00Z'), '01/02/2026', 'a timestamp is the day it is in Libya');
+    assert.equal(arabicPdf.arDateIso8601Date('2026-01-01'), '2026-01-01');
+    assert.ok(arabicPdf.arDateMedium('2026-01-01').includes('2026'));
+    assert.ok(!arabicPdf.arDateMedium('2026-01-01').includes('2025'));
+    assert.equal(arabicPdf.arDate('nonsense'), '—');
+  });
+});
+
 console.log(`\n${passed} checks passed${failures.length ? `, ${failures.length} FAILED` : ''}`);
 if (failures.length) {
   console.log(failures.map((f) => `  - ${f}`).join('\n'));

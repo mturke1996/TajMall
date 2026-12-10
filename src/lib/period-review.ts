@@ -3,7 +3,7 @@
  * open, because after closing nothing can be changed inside it. Each check is computed from data the
  * screen already loads (see usePeriodReview) and says what to fix and where.
  */
-import { arabicCount } from '@/lib/utils';
+import { MONEY_EPSILON, arabicCount } from '@/lib/utils';
 
 export type ReviewTx = {
   id: string;
@@ -13,6 +13,8 @@ export type ReviewTx = {
   amount: number | string;
   method?: string | null;
   reference?: string | null;
+  /** where a cheque's number is stored (validatePaymentDetails writes it here, not in reference) */
+  cheque_number?: string | null;
   description?: string | null;
   contact_id?: string | null;
   category_id?: string | null;
@@ -33,6 +35,8 @@ export type PeriodReviewInput = {
   transactions: ReviewTx[];
   /** rent receipts (by transaction id) not fully linked to months, with the amount still free */
   unlinkedReceipts: { transactionId: string; free: number }[];
+  /** posted rent receipts that have no journal entry at all (so they cannot be linked to a month) */
+  receiptsWithoutJournal?: { transactionId: string; amount: number }[];
   draftJournalCount: number;
   pendingVoucherCount: number;
   cashboxCountRuns: number;
@@ -52,6 +56,46 @@ const numbers = (rows: ReviewTx[]) => {
   return `${list.length === 1 ? 'رقم' : 'أرقام'} ${list.join('، ')}${rows.length > 4 ? '…' : ''}`;
 };
 
+/**
+ * Which posted rent receipts are not (fully) linked to months, by the same rule as the tenant account
+ * (unlinkedRentReceipts in tenant-rent-account.ts): a receipt's journal entry minus what that entry has been
+ * linked to months for. A receipt with no journal entry cannot be linked at all: it is listed apart, because the
+ * fix is different (the entry is missing, not the link).
+ */
+export function rentReceiptLinkGaps(input: {
+  receipts: Pick<ReviewTx, 'id' | 'amount' | 'status' | 'kind' | 'category'>[];
+  /** the receipts' journal entries that are not reversed */
+  entries: { id: string; source_id: string | null }[];
+  /** month links of those entries */
+  links: { journal_entry_id: string; amount: number | string | null }[];
+}): { unlinkedReceipts: { transactionId: string; free: number }[]; receiptsWithoutJournal: { transactionId: string; amount: number }[] } {
+  const linkedByEntry = new Map<string, number>();
+  for (const l of input.links) linkedByEntry.set(l.journal_entry_id, (linkedByEntry.get(l.journal_entry_id) ?? 0) + (Number(l.amount) || 0));
+  const entryByReceipt = new Map<string, string>();
+  for (const e of input.entries) if (e.source_id) entryByReceipt.set(e.source_id, e.id);
+  const unlinkedReceipts: { transactionId: string; free: number }[] = [];
+  const receiptsWithoutJournal: { transactionId: string; amount: number }[] = [];
+  for (const r of input.receipts) {
+    if (!COUNTED.has(r.status) || r.kind !== 'REVENUE' || r.category?.code !== 'REV-RNT') continue;
+    const amount = round3(Number(r.amount) || 0);
+    const entry = entryByReceipt.get(r.id);
+    if (!entry) {
+      if (amount > MONEY_EPSILON) receiptsWithoutJournal.push({ transactionId: r.id, amount });
+      continue;
+    }
+    const free = round3(amount - (linkedByEntry.get(entry) ?? 0));
+    if (free > MONEY_EPSILON) unlinkedReceipts.push({ transactionId: r.id, free });
+  }
+  return { unlinkedReceipts, receiptsWithoutJournal };
+}
+
+/** The number a cheque or transfer carries: a cheque's is in cheque_number (older rows kept it in reference). */
+function paymentNumberOf(t: ReviewTx): string {
+  const cheque = t.cheque_number?.trim() ?? '';
+  const reference = t.reference?.trim() ?? '';
+  return t.method === 'CHEQUE' ? cheque || reference : reference || cheque;
+}
+
 export function buildPeriodReview(input: PeriodReviewInput): ReviewCheck[] {
   const counted = input.transactions.filter((t) => COUNTED.has(t.status));
   const checks: ReviewCheck[] = [];
@@ -68,7 +112,7 @@ export function buildPeriodReview(input: PeriodReviewInput): ReviewCheck[] {
   });
 
   const noReference = counted.filter(
-    (t) => (t.method === 'CHEQUE' || t.method === 'TRANSFER') && !t.reference?.trim(),
+    (t) => (t.method === 'CHEQUE' || t.method === 'TRANSFER') && !paymentNumberOf(t),
   );
   checks.push({
     key: 'reference',
@@ -122,6 +166,18 @@ export function buildPeriodReview(input: PeriodReviewInput): ReviewCheck[] {
       : 'كل تحصيلات الإيجار مربوطة بأشهرها.',
     href: input.unlinkedReceipts[0] ? `/transactions?highlight=${input.unlinkedReceipts[0].transactionId}` : undefined,
   });
+
+  const withoutJournal = input.receiptsWithoutJournal ?? [];
+  if (withoutJournal.length) {
+    const total = round3(withoutJournal.reduce((s, r) => s + r.amount, 0));
+    checks.push({
+      key: 'rent-no-journal',
+      title: 'تحصيلات إيجار بلا قيد يومية',
+      status: 'warn',
+      detail: `${arabicCount(withoutJournal.length, ['تحصيل واحد', 'تحصيلان', 'تحصيلات', 'تحصيلاً'])} بمبلغ ${moneyPlain(total)} د.ل بلا قيد يومية — لا يمكن ربطه بشهر ولا يظهر في الدفاتر حتى يُنشأ قيده.`,
+      href: `/transactions?highlight=${withoutJournal[0].transactionId}`,
+    });
+  }
 
   checks.push({
     key: 'draft-journals',

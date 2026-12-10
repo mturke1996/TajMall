@@ -1,7 +1,9 @@
 // يصلح خطأً في @react-pdf/textkit 6.3.0 يُسقط حروفاً من النص العربي في ملفات PDF:
 // عند تكرار الرابط نفسه (لا، لأ، لإ، لآ) في سطر واحد يُرسم مرة واحدة فقط، فتظهر
 // «الفلاتر» هكذا «الفتر» وتسقط «لا» من الجملة. الإصلاح يتعرّف على الرابط بموضعه
-// داخل المقطع لا برقم الشكل. يعمل بعد npm install ولا يفشل التثبيت إن تغيّر الملف.
+// داخل المقطع لا برقم الشكل. يعمل بعد npm install. محلياً لا يُفشل التثبيت إن تغيّر الملف،
+// أما في CI (process.env.CI) فيفشل حتى لا تُنشر نسخة تُسقط الحروف العربية بصمت.
+// الإصدار مثبّت عبر "overrides" في package.json؛ عند رفعه راجع هذا الإصلاح.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
@@ -52,7 +54,7 @@ if (source.includes(MARKER)) {
 }
 if (!source.includes(before) || !source.includes(loopOld)) {
   console.warn('patch-react-pdf-textkit: تغيّر ملف textkit فلم يُطبَّق الإصلاح (راجع الإصدار)')
-  process.exit(0)
+  process.exit(process.env.CI ? 1 : 0)
 }
 writeFileSync(file, source.replace(before, helper + before).replace(loopOld, loopNew))
 console.log('patch-react-pdf-textkit: تم تطبيق إصلاح روابط الحروف')

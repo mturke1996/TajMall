@@ -37,12 +37,16 @@ export function idLabelFor({ businessRole, customerType }: FormContext['form']):
   return 'رقم الهوية أو السجل التجاري';
 }
 
-/** Name, the two phone numbers, the duplicate warning, e-mail and address: what every file has. */
+/**
+ * Name, the two phone numbers, the duplicate warning, e-mail and address: what every file has. An employee shows the
+ * name and one phone only (both needed for a new employee); the rest of an employee's file is under «تفاصيل إضافية».
+ */
 export function BasicSection({ ctx }: { ctx: FormContext }) {
   const { form, patch, errorOf, touch } = ctx;
   const isEmployee = form.businessRole === 'EMPLOYEE';
+  const description = ctx.editing ? undefined : isEmployee ? 'الحقول المعلّمة «مطلوب» فقط، والباقي اختياري.' : 'الاسم وحده مطلوب. أكمل الباقي الآن أو لاحقاً.';
   return (
-    <Section title="البيانات الأساسية" description={ctx.editing ? undefined : 'الاسم وحده مطلوب. أكمل الباقي الآن أو لاحقاً.'}>
+    <Section title="البيانات الأساسية" description={description}>
       <TextField
         id="cf-name"
         label={nameLabelFor(form)}
@@ -57,15 +61,26 @@ export function BasicSection({ ctx }: { ctx: FormContext }) {
         autoComplete="off"
         maxLength={160}
       />
-      <div className={GRID}>
-        <PhoneField id="cf-phone" label="الهاتف" value={form.phone} onChange={(phone) => patch({ phone })} onBlur={() => touch('phone')} error={errorOf('phone')} />
-        <PhoneField id="cf-phone2" label="هاتف آخر" value={form.phone2} onChange={(phone2) => patch({ phone2 })} onBlur={() => touch('phone2')} error={errorOf('phone2')} />
-      </div>
+      {isEmployee ? (
+        <PhoneField
+          id="cf-phone"
+          label="الهاتف"
+          className="sm:max-w-[50%]"
+          required={!ctx.editing}
+          value={form.phone}
+          onChange={(phone) => patch({ phone })}
+          onBlur={() => touch('phone')}
+          error={errorOf('phone')}
+        />
+      ) : (
+        <div className={GRID}>
+          <PhoneField id="cf-phone" label="الهاتف" value={form.phone} onChange={(phone) => patch({ phone })} onBlur={() => touch('phone')} error={errorOf('phone')} />
+          <PhoneField id="cf-phone2" label="هاتف آخر" value={form.phone2} onChange={(phone2) => patch({ phone2 })} onBlur={() => touch('phone2')} error={errorOf('phone2')} />
+        </div>
+      )}
       <DuplicateWarning matches={ctx.matches} />
-      <div className={GRID}>
-        {isEmployee ? (
-          <TextField id="cf-id_number" label="رقم الهوية الوطنية" ltr value={form.id_number} onChange={(id_number) => patch({ id_number })} />
-        ) : (
+      {!isEmployee && (
+        <div className={GRID}>
           <TextField
             id="cf-email"
             label="البريد الإلكتروني"
@@ -77,10 +92,24 @@ export function BasicSection({ ctx }: { ctx: FormContext }) {
             onBlur={() => touch('email')}
             error={errorOf('email')}
           />
-        )}
-        <TextField id="cf-address" label="العنوان" value={form.address} onChange={(address) => patch({ address })} />
-      </div>
+          <TextField id="cf-address" label="العنوان" value={form.address} onChange={(address) => patch({ address })} />
+        </div>
+      )}
     </Section>
+  );
+}
+
+/** «الملف نشط»: shown when editing. An inactive file keeps its history and leaves the pickers (and the payroll). */
+export function ActiveToggle({ ctx }: { ctx: FormContext }) {
+  const { form, patch } = ctx;
+  return (
+    <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg border border-border bg-card px-3.5 text-[13px]">
+      <span>
+        <span className="font-medium text-foreground">الملف نشط</span>
+        <span className="block text-[12px] text-ink-mute">الملف غير النشط يبقى بحركاته ولا يظهر في الاختيارات.</span>
+      </span>
+      <input type="checkbox" checked={form.is_active} onChange={(e) => patch({ is_active: e.target.checked })} className="h-5 w-5 shrink-0 accent-success" />
+    </label>
   );
 }
 
@@ -111,12 +140,15 @@ export function NotesSection({ ctx }: { ctx: FormContext }) {
   );
 }
 
-/** Rarely needed fields, folded away; open from the start when the file already has one of them. */
+/**
+ * Rarely needed fields, folded away; open from the start when the file already has one of them. Not drawn for an
+ * employee: an employee has no English name, tax number or e-mail, and their optional fields have their own group.
+ */
 export function MoreSection({ ctx }: { ctx: FormContext }) {
   const { form, patch, editing } = ctx;
   const role = form.businessRole;
   // the identity number and the tax number already have a place in these roles' own sections
-  const idElsewhere = role === 'EMPLOYEE' || role === 'CUSTOMER';
+  const idElsewhere = role === 'CUSTOMER';
   const taxElsewhere = role in SUPPLY_CATEGORY || (role === 'CUSTOMER' && customerShowsTax(form));
   const holdsSomething = Boolean(form.name_en || (!idElsewhere && form.id_number) || (!taxElsewhere && form.tax_number) || !form.is_active);
   return (
@@ -130,20 +162,7 @@ export function MoreSection({ ctx }: { ctx: FormContext }) {
           <TextField id="cf-tax_number" label="الرقم الضريبي" ltr value={form.tax_number} onChange={(tax_number) => patch({ tax_number })} />
         )}
       </div>
-      {editing && (
-        <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg border border-border bg-card px-3.5 text-[13px]">
-          <span>
-            <span className="font-medium text-foreground">الملف نشط</span>
-            <span className="block text-[12px] text-ink-mute">الملف غير النشط يبقى بحركاته ولا يظهر في الاختيارات.</span>
-          </span>
-          <input
-            type="checkbox"
-            checked={form.is_active}
-            onChange={(e) => patch({ is_active: e.target.checked })}
-            className="h-5 w-5 shrink-0 accent-success"
-          />
-        </label>
-      )}
+      {editing && <ActiveToggle ctx={ctx} />}
     </Disclosure>
   );
 }

@@ -11,6 +11,13 @@ pub fn run() {
             .build(),
         )?;
       }
+      // IPC from a local `next dev` server is a development convenience only: release
+      // builds must never let http://localhost:3000 (any local process) invoke commands.
+      #[cfg(debug_assertions)]
+      {
+        use tauri::Manager;
+        app.add_capability(include_str!("../capabilities-dev/localhost.json"))?;
+      }
       Ok(())
     })
     .invoke_handler(tauri::generate_handler![

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import React from 'react';
 import { Text, View } from '@react-pdf/renderer';
 import { ReportShell } from './ReportShell';
@@ -66,7 +65,7 @@ function LineSection({
   const color = tone === 'revenue' ? PDF.success : PDF.danger;
   const total = rows.reduce((s, r) => s + Number(r.amount || 0), 0);
 
-  const renderRow = (item, idx, keepWithTotal) => (
+  const renderRow = (item: (typeof rows)[number], idx: number, keepWithTotal: boolean) => (
     <View
       key={item.code}
       style={[pdfReportTable.tableRow, idx % 2 === 1 ? pdfReportTable.rowAlt : {}]}

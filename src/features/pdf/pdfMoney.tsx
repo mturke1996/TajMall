@@ -1,4 +1,3 @@
-// @ts-nocheck
 /**
  * عرض المبالغ في PDF — نفس أسلوب مشروع Etlala (debtflow-pro)
  *
@@ -9,7 +8,7 @@
 import React from 'react';
 import { Text, View } from '@react-pdf/renderer';
 import { PDF_FONT_FAMILY } from './pdfFonts';
-import { PDF } from './pdfBase';
+import { PDF, pdfStyleList, pdfStyleValue, type PdfStyleProp } from './pdfBase';
 import { pdfAdaptiveMoneySizes } from './pdfAdaptiveMoney';
 
 export const PDF_CURRENCY_AR = 'د.ل';
@@ -40,10 +39,10 @@ export function pdfFormatMoneyLtr(amount: number, currency: string = PDF_CURRENC
 type PdfMoneyTextProps = {
   amount: number;
   currency?: string;
-  style?: any;
-  currStyle?: any;
+  style?: PdfStyleProp;
+  currStyle?: PdfStyleProp;
   align?: 'left' | 'center' | 'right';
-  containerStyle?: any;
+  containerStyle?: PdfStyleProp;
   color?: string;
   light?: boolean;
   /** يصغّر الخط تلقائياً للمبالغ الطويلة */
@@ -71,9 +70,12 @@ export function PdfMoneyText({
   const amtColor = color || (light ? '#FBF8F1' : PDF.text);
 
   const sizes = adaptive ? pdfAdaptiveMoneySizes(amount, adaptiveBase) : null;
-  const amountFontSize = sizes?.amountSize ?? (style?.fontSize as number | undefined) ?? 9;
-  const currencyFontSize =
-    sizes?.currencySize ?? (currStyle?.fontSize as number | undefined) ?? 8;
+  const sizeOf = (s: PdfStyleProp | undefined) => {
+    const v = pdfStyleValue(s, 'fontSize');
+    return typeof v === 'number' ? v : undefined;
+  };
+  const amountFontSize = sizes?.amountSize ?? sizeOf(style) ?? 9;
+  const currencyFontSize = sizes?.currencySize ?? sizeOf(currStyle) ?? 8;
 
   const justify =
     align === 'right' ? 'flex-end' : align === 'left' ? 'flex-start' : 'center';
@@ -81,7 +83,7 @@ export function PdfMoneyText({
   return (
     <View
       wrap={false}
-      style={[
+      style={pdfStyleList(
         {
           flexDirection: 'row-reverse',
           alignItems: 'baseline',
@@ -90,10 +92,10 @@ export function PdfMoneyText({
           maxWidth: '100%',
         },
         containerStyle,
-      ]}
+      )}
     >
       <Text
-        style={[
+        style={pdfStyleList(
           {
             fontFamily: PDF_FONT_FAMILY,
             fontSize: amountFontSize,
@@ -103,12 +105,12 @@ export function PdfMoneyText({
           },
           style,
           sizes ? { fontSize: amountFontSize } : null,
-        ]}
+        )}
       >
         {`${sign}${formatted}`}
       </Text>
       <Text
-        style={[
+        style={pdfStyleList(
           {
             fontFamily: PDF_FONT_FAMILY,
             fontSize: currencyFontSize,
@@ -119,7 +121,7 @@ export function PdfMoneyText({
           },
           currStyle,
           sizes ? { fontSize: currencyFontSize } : null,
-        ]}
+        )}
       >
         {curr}
       </Text>
@@ -133,17 +135,14 @@ export function PdfNumberText({
   align = 'center',
 }: {
   value: number | string;
-  style?: any;
+  style?: PdfStyleProp;
   align?: 'left' | 'center' | 'right';
 }) {
   const raw =
     typeof value === 'number' ? pdfFormatAmountLtr(value) : String(value ?? '');
   return (
     <Text
-      style={[
-        { fontFamily: PDF_FONT_FAMILY, textAlign: align, direction: 'ltr' },
-        style,
-      ]}
+      style={pdfStyleList({ fontFamily: PDF_FONT_FAMILY, textAlign: align, direction: 'ltr' }, style)}
     >
       {raw}
     </Text>

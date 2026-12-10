@@ -29,7 +29,7 @@ import {
   Stamp,
   LayoutGrid,
   ScrollText,
-  BadgeDollarSign,
+  Banknote,
   type LucideIcon,
 } from 'lucide-react';
 import type { PermissionKey } from '@/lib/constants';
@@ -94,7 +94,7 @@ export const NAV: NavSection[] = [
       { href: '/mall?tab=people', labelAr: 'الدليل الشامل', label: 'Directory', icon: Users, permission: 'revenue.view' },
       { href: '/mall?tab=people&segment=EMPLOYEE', labelAr: 'الموظفون', label: 'Employees', icon: Briefcase, permission: 'expense.view' },
       // payroll rows are readable by the accountant, the admin and the owner only (row-level security)
-      { href: '/payroll', labelAr: 'الرواتب', label: 'Payroll', icon: BadgeDollarSign, permission: 'journal.create' },
+      { href: '/payroll', labelAr: 'الرواتب', label: 'Payroll', icon: Banknote, permission: 'journal.create' },
       { href: '/mall?tab=people&segment=VENDOR', labelAr: 'الموردون', label: 'Vendors', icon: Landmark, permission: 'expense.view' },
       { href: '/mall?tab=people&segment=CUSTOMER', labelAr: 'العملاء', label: 'Customers', icon: Store, permission: 'revenue.view' },
     ],

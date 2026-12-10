@@ -401,7 +401,15 @@ check('the prior / current / future split follows the rent month in the descript
     tx({ tx_date: '2026-07-13', description: null, amount: '400' }),
   ];
   const d = J.buildJournalData(rows, null);
-  assert.deepEqual([d.priorPeriodTotal, d.priorPeriodCount, d.currentPeriodTotal, d.currentPeriodCount, d.futurePeriodTotal, d.futurePeriodCount], [100, 1, 600, 2, 300, 1]);
+  // an entry that names no month is GENERAL, not this month's rent: nothing says which month it is for
+  assert.deepEqual([d.priorPeriodTotal, d.priorPeriodCount, d.currentPeriodTotal, d.currentPeriodCount, d.futurePeriodTotal, d.futurePeriodCount], [100, 1, 200, 1, 300, 1]);
+  assert.deepEqual([d.generalPeriodTotal, d.generalPeriodCount], [400, 1]);
+  assert.equal(d.priorPeriodTotal + d.currentPeriodTotal + d.futurePeriodTotal + d.generalPeriodTotal, d.grandTotal);
+});
+
+check('a month named without a year is the nearest one: December paid in January is last December (PRIOR)', () => {
+  const d = J.buildJournalData([tx({ tx_date: '2026-01-05', description: 'إيجار شهر ديسمبر', amount: '100' })], null);
+  assert.deepEqual([d.priorPeriodTotal, d.futurePeriodTotal], [100, 0]);
 });
 
 check('the lists show what each choice would add under the other options (skip leaves one list out)', () => {
@@ -694,6 +702,47 @@ check('the rent-month basis takes whole months: the dialog says so when a range 
   assert.ok(J.journalWarnings({ ...input, widened: true }).some((w) => w.text.includes('كل شهر يمسّه النطاق كاملاً')));
   assert.equal(J.journalWarnings({ ...input, widened: false }).length, 0);
   assert.equal(J.journalWarnings({ ...input, widened: true, issues: ['x'] }).some((w) => w.text.includes('يمسّه')), false);
+});
+
+const PJE = await import('../src/lib/period-journal-entry.ts');
+
+check('rent month in a description: nearest year, order written, adjacent year only, GENERAL when none', () => {
+  const t = (d, date) => extractTargetRentMonth(d, date);
+  assert.deepEqual(t('إيجار شهر ديسمبر', '2026-01-05'), { target_rent_month: 'ديسمبر 2025', target_rent_month_key: '2025-12', target_month_status: 'PRIOR' });
+  assert.equal(t('إيجار شهر يناير', '2026-11-20').target_rent_month_key, '2027-01', 'January paid in November is next January');
+  assert.equal(t('إيجار ديسمبر ويناير', '2026-01-05').target_rent_month_key, '2025-12', 'the first month written, not the first in the calendar');
+  assert.equal(t('إيجار يناير وديسمبر', '2026-01-05').target_rent_month_key, '2026-01');
+  assert.equal(t('إيصال 2025/123 إيجار شهر مارس', '2026-03-05').target_rent_month_key, '2026-03', 'a receipt number is not the year');
+  assert.equal(t('إيجار مارس 2025', '2026-03-05').target_rent_month_key, '2025-03');
+  assert.equal(t('إيجار مارس لعام 2027', '2026-03-05').target_month_status, 'FUTURE');
+  assert.equal(t('شهر 05', '2026-07-05').target_rent_month_key, '2026-05');
+  assert.equal(t('شهر 12', '2026-01-05').target_rent_month_key, '2025-12');
+  assert.deepEqual(t('دفعة من المستأجر', '2026-01-05'), { target_rent_month: null, target_rent_month_key: '2026-01', target_month_status: 'GENERAL' });
+  assert.equal(t(null, '2026-01-05').target_month_status, 'GENERAL');
+});
+
+check('rent month: the payment date is read from its text, whatever the device time zone', () => {
+  const prev = process.env.TZ;
+  process.env.TZ = 'America/New_York';
+  try {
+    // new Date('2026-01-01') is 31 December 2025 at 19:00 in New York
+    assert.equal(extractTargetRentMonth('إيجار شهر يناير', '2026-01-01').target_month_status, 'CURRENT');
+    assert.equal(extractTargetRentMonth('', '2026-01-01').target_rent_month_key, '2026-01');
+  } finally {
+    if (prev === undefined) delete process.env.TZ;
+    else process.env.TZ = prev;
+  }
+});
+
+check('collections summary: a receipt naming no month is GENERAL, and the four buckets add up to the total', () => {
+  const row = (id, tx_date, description, amount) => ({ id, number: Number(id.slice(1)), reference: null, tx_date, amount, method: 'CASH', status: 'POSTED', description });
+  const sum = PJE.buildPeriodCashCollectionsSummary(
+    [row('t1', '2026-01-05', 'إيجار شهر ديسمبر', '0.1'), row('t2', '2026-01-06', 'إيجار يناير', '0.2'), row('t3', '2026-01-07', 'دفعة', '100'), row('t4', '2026-01-08', 'إيجار فبراير', '50')],
+    { startDate: '2026-01-01', endDate: '2026-01-31', periodLabel: 'يناير 2026' },
+  );
+  assert.deepEqual([sum.priorPeriodAmount, sum.currentPeriodAmount, sum.futurePeriodAmount, sum.generalAmount, sum.generalCount], [0.1, 0.2, 50, 100, 1]);
+  assert.equal(sum.totalCollected, 150.3);
+  assert.deepEqual(sum.items.map((i) => i.transaction_id), ['t4', 't3', 't2', 't1']);
 });
 
 console.log(`\n${passed} checks passed`);

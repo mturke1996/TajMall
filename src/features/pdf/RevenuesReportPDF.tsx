@@ -1,4 +1,3 @@
-// @ts-nocheck
 import React from 'react';
 import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer';
 import { ReportPageFrame } from './ReportPageFrame';
@@ -392,7 +391,7 @@ function MethodGroup({
           <PdfReportMoney
             amount={group.totalAmount}
             bold
-            style={{ fontSize: 7.5, color: '#166534' }}
+            color="#166534"
           />
         </Text>
       </View>
@@ -627,7 +626,7 @@ export function RevenuesReportPDF(props: RevenuesReportPdfProps) {
           <PdfReportHeaderFlow title={titleAr} subtitle={subtitle} titleEn="REVENUES REPORT" />
 
           {/* 1. Scope & Meta Strip */}
-          <View style={[s.scopeStrip, props.scopeNote ? { marginBottom: 4 } : null]} wrap={false}>
+          <View style={[s.scopeStrip, props.scopeNote ? { marginBottom: 4 } : {}]} wrap={false}>
             <View style={s.scopeItem}>
               <Text style={s.scopeLabel}>{ar('الفترة الزمنية')}</Text>
               <Text style={s.scopeValue}>{ar(periodLabel)}</Text>

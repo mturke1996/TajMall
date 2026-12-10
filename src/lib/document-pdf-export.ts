@@ -44,7 +44,9 @@ export function formatSuggestedDocNumber(prefix: string, sequence: number): stri
 /** The next number in this year's series: one after the highest PREFIX-YEAR-NNNN already used. */
 export function nextDocNumber(prefix: string, used: Array<string | null | undefined>): string {
   const year = new Date().getFullYear();
-  const pattern = new RegExp(`^${prefix}-${year}-(\\d+)$`);
+  // The prefix is data (e.g. "REC" or "C.V"), not a pattern: escape regex metacharacters.
+  const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(`^${escaped}-${year}-(\\d+)$`);
   let max = 0;
   for (const n of used) {
     const m = n?.trim().match(pattern);

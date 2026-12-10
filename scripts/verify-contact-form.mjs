@@ -13,6 +13,7 @@ const rules = await import('../src/lib/contacts/form-rules.ts');
 const roles = await import('../src/lib/contacts/contact-roles.ts');
 const tags = await import('../src/lib/contacts/contact-tags.ts');
 const profile = await import('../src/lib/people/party-profile.ts');
+const { todayISODate } = await import('../src/lib/utils.ts');
 
 let passed = 0;
 const check = (name, fn) => {
@@ -190,6 +191,9 @@ check('choosing another kind keeps what was typed and keeps the landlord role be
   const toEmployee = rules.switchKind(f, 'EMPLOYEE');
   assert.equal(toEmployee.businessRole, 'EMPLOYEE');
   assert.equal(toEmployee.notes, 'ملاحظة');
+  assert.equal(toEmployee.hire_date, todayISODate(), 'a new employee starts today unless another day is chosen');
+  assert.equal(rules.switchKind({ ...f, hire_date: '2026-03-01' }, 'EMPLOYEE').hire_date, '2026-03-01', 'a typed hire date is kept');
+  assert.equal(toCustomers.hire_date, '', 'other kinds get no hire date');
   const back = rules.switchKind(form('SUPPLIER_WATER'), 'CUSTOMER');
   assert.equal(back.businessRole, 'CUSTOMER', 'a supplier role is not a customer role');
   assert.equal(rules.switchKind(form('CUSTOMER'), 'VENDOR').businessRole, 'SUPPLIER_GOODS');
@@ -307,15 +311,27 @@ check('a tenant keeps shop, floor, area, rent and contract dates', () => {
   assert.equal(p.tax_number, '77');
 });
 
-check('an employee: the card keeps the whole monthly pay (basic plus housing plus transport)', () => {
-  const p = utils.buildContactPayload(form('EMPLOYEE', { salary: '2000', job_title: 'محاسب', department: 'المالية', hire_date: '2026-09-01', id_number: '119900112233', employee: { ...utils.defaultEmployeeFields(), housing: '300', transport: '150.5' } }));
+check('an employee: the card keeps the one monthly salary typed; allowances are a part of it, not added to it', () => {
+  const p = utils.buildContactPayload(form('EMPLOYEE', { salary: '2450.5', job_title: 'محاسب', department: 'المالية', hire_date: '2026-09-01', id_number: '119900112233', employee: { ...utils.defaultEmployeeFields(), housing: '300', transport: '150.5' } }));
   assert.equal(p.kind, 'EMPLOYEE');
   assert.equal(p.salary, '2450.5');
   assert.equal(p.job_title, 'محاسب');
   assert.equal(p.hire_date, '2026-09-01');
   assert.equal(p.id_number, '119900112233');
   assert.equal(utils.buildContactPayload(form('EMPLOYEE', {})).salary, null, 'no pay typed saves no salary');
-  assert.equal(utils.salaryTotal(form('EMPLOYEE', { salary: '٢٠٠٠', employee: { ...utils.defaultEmployeeFields(), housing: '١٢٫٥' } })), 2012.5);
+  assert.equal(utils.salaryTotal(form('EMPLOYEE', { salary: '٢٠١٢٫٥', employee: { ...utils.defaultEmployeeFields(), housing: '١٢٫٥' } })), 2012.5);
+  assert.equal(utils.salaryTotal(form('EMPLOYEE', { salary: '1,000.125' })), 1000.125, 'a thousands comma and three decimals');
+  assert.equal(utils.allowancesOf(form('EMPLOYEE', { employee: { ...utils.defaultEmployeeFields(), housing: '١٢٫٥', transport: '7.5' } })), 20);
+  assert.equal(utils.allowancesOf(form('EMPLOYEE', {})), 0);
+});
+
+check('a new employee opens with today as the hire date, paid in cash, 30 leave days; other kinds have no hire date', () => {
+  const e = utils.defaultContactFormState('EMPLOYEE');
+  assert.equal(e.hire_date, todayISODate());
+  assert.equal(e.employee.payMethod, 'CASH');
+  assert.equal(e.employee.annualLeaveDays, '30');
+  assert.equal(utils.defaultContactFormState('CUSTOMER').hire_date, '');
+  assert.equal(utils.defaultContactFormState('SUPPLIER_GOODS').hire_date, '');
 });
 
 check('the form names the notes without machine tags and the saved notes carry them once', () => {
@@ -427,24 +443,58 @@ check('a contract that ends before it starts is refused for landlords, tenants a
   assert.equal(v(form('SUPPLIER_GOODS', dates)).contract_end, undefined);
 });
 
-check('an employee: amounts, a missing basic salary, a contract that ends before the hire date', () => {
-  const withEmployee = (o, e) => ({ ...form('EMPLOYEE', o), employee: { ...utils.defaultEmployeeFields(), ...e } });
+// the five things a new employee needs besides the name
+const hired = { phone: '0912345678', job_title: 'محاسب', hire_date: '2026-09-01', salary: '2000' };
+const withEmployee = (o, e) => ({ ...form('EMPLOYEE', { ...hired, ...o }), employee: { ...utils.defaultEmployeeFields(), ...e } });
+
+check('a new employee needs a phone, a job title, a hire date and the monthly salary, and nothing else', () => {
+  assert.deepEqual(v(withEmployee({}, {})), {}, 'the five fields are enough');
+  const e = v(withEmployee({ phone: '', job_title: ' ', hire_date: '', salary: '' }, {}));
+  assert.equal(e.phone, 'اكتب رقم هاتف الموظف');
+  assert.equal(e.job_title, 'اكتب المسمى الوظيفي');
+  assert.equal(e.hire_date, 'اختر تاريخ التعيين');
+  assert.equal(e.salary, 'اكتب الراتب الشهري');
+  assert.equal(rules.firstInvalidField(e), 'phone', 'the first one missing gets the focus');
+  assert.equal(v(withEmployee({ salary: '0' }, {})).salary, 'اكتب الراتب الشهري', 'a new employee is paid something');
+  assert.equal(v(withEmployee({ phone: '0912' }, {})).phone.includes('10 أرقام'), true, 'a wrong phone says what is wrong, not that it is missing');
+  assert.deepEqual(v(form('CUSTOMER', { phone: '' })), {}, 'other kinds still need only a name');
+});
+
+check('editing an employee asks for none of the five: an older file without them still saves', () => {
+  const opened = withEmployee({ phone: '', job_title: '', hire_date: '', salary: '' }, {});
+  assert.deepEqual(v(opened, { baseline: opened, employeeFile: true }), {});
+});
+
+check('an employee: amounts, allowances bigger than the salary, a contract that ends before the hire date', () => {
   assert.deepEqual(v(withEmployee({ salary: '2000' }, { housing: '300', transport: '100' })), {});
+  assert.deepEqual(v(withEmployee({ salary: '400' }, { housing: '300', transport: '100' })), {}, 'allowances may be the whole salary');
+  assert.equal(v(withEmployee({ salary: '1000' }, { housing: '800', transport: '300' })).housing, 'البدلات أكبر من الراتب الشهري');
   assert.equal(v(withEmployee({ salary: 'abc' }, {})).salary, 'اكتب مبلغاً صحيحاً');
-  assert.equal(v(withEmployee({ salary: '' }, { housing: '300' })).salary, 'اكتب الراتب الأساسي');
+  assert.equal(v(withEmployee({ salary: '1000.0004' }, {})).salary, 'اكتب مبلغاً صحيحاً', 'more than three decimals is not an amount in dinars');
   assert.equal(v(withEmployee({ salary: '1000' }, { transport: '1x' })).transport, 'اكتب مبلغاً صحيحاً');
   assert.equal(v(withEmployee({ hire_date: '2026-09-01' }, { employmentType: 'CONTRACT', contractEnd: '2026-08-31' })).employeeContractEnd, 'نهاية العقد قبل تاريخ التعيين');
   assert.equal(v(withEmployee({ hire_date: '2026-09-01' }, { employmentType: 'FULL_TIME', contractEnd: '2026-08-31' })).employeeContractEnd, undefined, 'only a time-bound employment has an end');
 });
 
-check('the employee file is checked only when its fields are on screen: IBAN, emergency phone, leave days', () => {
-  const f = { ...form('EMPLOYEE'), employee: { ...utils.defaultEmployeeFields(), iban: 'XX', emergencyPhone: '123', annualLeaveDays: '400' } };
+check('paid by bank: the bank and an account number or an IBAN are needed; a typed IBAN must be a valid one', () => {
+  const bank = (e) => v(withEmployee({}, { payMethod: 'BANK', ...e }), { employeeFile: true });
+  assert.deepEqual(bank({ bankName: 'مصرف الجمهورية', bankAccount: '001-22-334455' }), {}, 'a plain account number');
+  assert.deepEqual(bank({ bankName: 'مصرف الجمهورية', bankAccount: 'ly83 0020 0012 3456 7890 1234 5' }), {}, 'an IBAN in any spacing or case');
+  const e = bank({});
+  assert.equal(e.bankName, 'اكتب اسم المصرف');
+  assert.equal(e.bankAccount, 'اكتب رقم الحساب أو الآيبان');
+  assert.equal(bank({ bankName: 'م', bankAccount: 'LY83 12' }).bankAccount, rules.IBAN_PROBLEM);
+  assert.deepEqual(v(withEmployee({}, { payMethod: 'CASH', bankAccount: 'LY83 12' }), { employeeFile: true }), {}, 'cash asks for no bank');
+  assert.deepEqual(v(withEmployee({}, { payMethod: 'BANK' })), {}, 'not checked when the payment method is not on screen');
+});
+
+check('the optional file is checked only when its fields are on screen: emergency phone, leave days up to 120', () => {
+  const f = withEmployee({}, { emergencyPhone: '123', annualLeaveDays: '121' });
   assert.deepEqual(v(f), {});
   const e = v(f, { employeeFile: true });
-  assert.equal(e.iban, rules.IBAN_PROBLEM);
   assert.match(e.emergencyPhone, /غير مكتمل/);
-  assert.equal(e.annualLeaveDays, 'اكتب عدد أيام بين 0 و365');
-  const ok = { ...f, employee: { ...f.employee, iban: 'LY83 0020 0012 3456 7890 1234 5', emergencyPhone: '0911112233', annualLeaveDays: '21' } };
+  assert.equal(e.annualLeaveDays, 'اكتب عدد أيام بين 0 و120');
+  const ok = { ...f, employee: { ...f.employee, emergencyPhone: '0911112233', annualLeaveDays: '120' } };
   assert.deepEqual(v(ok, { employeeFile: true }), {});
 });
 
@@ -461,9 +511,10 @@ check('a hand-built or older form state still saves: no tracking month key, a nu
   void employee;
   const p = utils.buildContactPayload(older);
   assert.deepEqual(rules.validateContactForm(older), {}, 'a state without the employee part validates');
-  const staff = { ...older, kind: 'EMPLOYEE', businessRole: 'EMPLOYEE', salary: '900' };
+  const staff = { ...older, kind: 'EMPLOYEE', businessRole: 'EMPLOYEE', salary: '900', phone: '0912345678', job_title: 'حارس', hire_date: '2026-01-05' };
   assert.equal(utils.buildContactPayload(staff).salary, '900');
   assert.equal(rules.planSalaryStructure(staff, '2026-10-19').total, 900);
+  assert.equal(rules.planSalaryStructure(staff, '2026-10-19').base, 900);
   assert.equal(rules.planEmployeeFile(staff), null);
   assert.deepEqual(rules.validateContactForm(staff, { employeeFile: true }), {});
   assert.equal(p.kind, 'CUSTOMER');
@@ -481,11 +532,15 @@ check('a hand-built or older form state still saves: no tracking month key, a nu
 
 const emp = (o = {}, e = {}) => ({ ...form('EMPLOYEE', o, 'EMPLOYEE'), employee: { ...utils.defaultEmployeeFields(), ...e } });
 
-check('the salary structure starts in the hire month, else this month, and carries each part', () => {
+check('the salary structure starts in the hire month, else this month; the basic pay is what the allowances leave', () => {
   const plan = rules.planSalaryStructure(emp({ salary: '2000', hire_date: '2026-09-15' }, { housing: '300', transport: '150' }), '2026-10-19');
-  assert.deepEqual(plan, { effectiveFrom: '2026-09-01', fromHireDate: true, base: 2000, housing: 300, transport: 150, other: 0, total: 2450 });
-  assert.equal(rules.planSalaryStructure(emp({ salary: '1800' }), '2026-10-19').effectiveFrom, '2026-10-01');
-  assert.equal(rules.planSalaryStructure(emp({ salary: '1800' }), '2026-10-19').fromHireDate, false, 'the screen says «هذا الشهر» only when the hire date is missing');
+  assert.deepEqual(plan, { effectiveFrom: '2026-09-01', fromHireDate: true, base: 1550, housing: 300, transport: 150, other: 0, total: 2000 });
+  assert.equal(plan.base + plan.housing + plan.transport + plan.other, plan.total, 'the parts add up to the salary typed');
+  const odd = rules.planSalaryStructure(emp({ salary: '1000.5', hire_date: '2026-09-15' }, { housing: '333.333', transport: '0.1' }), '2026-10-19');
+  assert.equal(odd.base, 667.067, 'three decimals, no floating-point dust');
+  assert.equal(rules.planSalaryStructure(emp({ salary: '1800' }), '2026-10-19').fromHireDate, true, 'a new employee opens with today as the hire date');
+  assert.equal(rules.planSalaryStructure(emp({ salary: '1800', hire_date: '' }), '2026-10-19').effectiveFrom, '2026-10-01');
+  assert.equal(rules.planSalaryStructure(emp({ salary: '1800', hire_date: '' }), '2026-10-19').fromHireDate, false, 'the screen says «هذا الشهر» only when the hire date is missing');
   assert.equal(rules.planSalaryStructure(emp({ salary: '1800', hire_date: 'soon' }), '2026-10-19').fromHireDate, false);
   assert.equal(rules.planSalaryStructure(emp({ salary: '1800', hire_date: '2027-02-01' }), '2026-10-19').effectiveFrom, '2027-02-01', 'a hire next year starts then');
 });
@@ -500,24 +555,41 @@ check('the employee file is built only when it holds something beyond the defaul
   assert.equal(rules.planEmployeeFile(emp({ id_number: '123' })), null, 'an ID alone is on the contact card');
   assert.equal(rules.planEmployeeFile(form('CUSTOMER')), null);
   const file = rules.planEmployeeFile(emp({ id_number: ' 119900112233 ' }, {
-    employmentType: 'CONTRACT', contractEnd: '2027-03-31', bankName: 'مصرف الواحة', bankAccount: '001-22', iban: 'ly83 0020 0012 3456 7890 1234 5',
+    employmentType: 'CONTRACT', contractEnd: '2027-03-31', payMethod: 'BANK', bankName: ' مصرف الواحة ', bankAccount: 'ly83 0020 0012 3456 7890 1234 5',
     emergencyName: 'سالم', emergencyPhone: '+218 91 1112233', annualLeaveDays: '21',
   }));
   assert.deepEqual(file, {
-    employmentType: 'CONTRACT', nationalId: '119900112233', contractEnd: '2027-03-31', bankName: 'مصرف الواحة', bankAccount: '001-22',
+    employmentType: 'CONTRACT', nationalId: '119900112233', contractEnd: '2027-03-31', bankName: 'مصرف الواحة', bankAccount: null,
     iban: 'LY83002000123456789012345', emergencyName: 'سالم', emergencyPhone: '0911112233', annualLeaveDays: 21,
   });
+  const plain = rules.planEmployeeFile(emp({}, { payMethod: 'BANK', bankName: 'مصرف', bankAccount: ' 001-22 ' }));
+  assert.equal(plain.bankAccount, '001-22', 'a plain account number is the account');
+  assert.equal(plain.iban, null);
+});
+
+check('one account field takes an account number or an IBAN, and each is stored where it belongs', () => {
+  assert.deepEqual(rules.splitBankAccount('LY83 0020 0012 3456 7890 1234 5'), { bankAccount: null, iban: 'LY83002000123456789012345' });
+  assert.deepEqual(rules.splitBankAccount(' 0012-345 '), { bankAccount: '0012-345', iban: null });
+  assert.deepEqual(rules.splitBankAccount('  '), { bankAccount: null, iban: null });
+});
+
+check('paid in cash keeps no bank details, even when some were typed before cash was chosen', () => {
+  assert.equal(rules.planEmployeeFile(emp({}, { payMethod: 'CASH', bankName: 'مصرف', bankAccount: '001' })), null);
+  const file = rules.planEmployeeFile(emp({}, { payMethod: 'CASH', bankName: 'مصرف', bankAccount: '001', emergencyName: 'س' }));
+  assert.equal(file.bankName, null);
+  assert.equal(file.bankAccount, null);
+  assert.equal(file.iban, null);
 });
 
 check('each part of the file alone opens it; a contract end is dropped for a permanent job', () => {
-  assert.notEqual(rules.planEmployeeFile(emp({}, { bankName: 'مصرف' })), null);
+  assert.notEqual(rules.planEmployeeFile(emp({}, { payMethod: 'BANK', bankName: 'مصرف' })), null);
   assert.notEqual(rules.planEmployeeFile(emp({}, { emergencyName: 'س' })), null);
   assert.notEqual(rules.planEmployeeFile(emp({}, { annualLeaveDays: '25' })), null);
   assert.notEqual(rules.planEmployeeFile(emp({}, { employmentType: 'PART_TIME' })), null);
   assert.equal(rules.planEmployeeFile(emp({}, { contractEnd: '2027-01-01' })), null, 'a full-time job has no contract end');
   assert.equal(rules.planEmployeeFile(emp({}, { employmentType: 'TEMPORARY', contractEnd: '2027-01-01' })).contractEnd, '2027-01-01');
   assert.equal(rules.planEmployeeFile(emp({}, { annualLeaveDays: '' })), null, 'blank days mean the usual 30');
-  assert.equal(rules.planEmployeeFile(emp({}, { bankName: 'م', annualLeaveDays: '' })).annualLeaveDays, 30);
+  assert.equal(rules.planEmployeeFile(emp({}, { payMethod: 'BANK', bankName: 'م', annualLeaveDays: '' })).annualLeaveDays, 30);
 });
 
 check('an employee that has no payroll yet can still be saved: pay on the card, no structure when it is zero', () => {
@@ -549,7 +621,9 @@ check('a form is dirty only when something was typed or chosen beyond its starti
   assert.equal(utils.isFormDirty({ ...utils.defaultContactFormState('CUSTOMER'), name: 'س' }), true);
   assert.equal(utils.isFormDirty({ ...utils.defaultContactFormState('CUSTOMER'), customerType: 'company' }), true);
   const e = utils.defaultContactFormState('EMPLOYEE');
-  assert.equal(utils.isFormDirty({ ...e, employee: { ...e.employee, iban: 'LY' } }), true);
+  assert.equal(utils.isFormDirty({ ...e, employee: { ...e.employee, bankAccount: 'LY' } }), true);
+  assert.equal(utils.isFormDirty({ ...e, employee: { ...e.employee, payMethod: 'BANK' } }), true);
+  assert.equal(utils.isFormDirty(rules.switchKind(utils.defaultContactFormState('CUSTOMER'), 'EMPLOYEE')), false, 'the hire date the form filled in is not a draft');
   assert.equal(utils.isFormDirty(utils.defaultContactFormState('EMPLOYEE')), false);
 });
 

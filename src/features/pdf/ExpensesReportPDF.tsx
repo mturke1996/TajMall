@@ -1,4 +1,3 @@
-// @ts-nocheck
 import React from 'react';
 import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer';
 import { ReportPageFrame } from './ReportPageFrame';
@@ -308,7 +307,10 @@ function MethodRow({
   idx,
   keepWithSubtotal,
 }: {
-  tx: TransactionWithRelations;
+  /** job_title is shown when the caller's query selected it (e.g. employee payouts). */
+  tx: TransactionWithRelations & {
+    contact: (NonNullable<TransactionWithRelations['contact']> & { job_title?: string | null }) | null;
+  };
   idx: number;
   keepWithSubtotal: boolean;
 }) {
@@ -392,7 +394,7 @@ function MethodGroup({
           <PdfReportMoney
             amount={group.totalAmount}
             bold
-            style={{ fontSize: 7.5, color: '#991b1b' }}
+            color="#991b1b"
           />
         </Text>
       </View>
@@ -627,7 +629,7 @@ export function ExpensesReportPDF(props: ExpensesReportPdfProps) {
           <PdfReportHeaderFlow title={titleAr} subtitle={subtitle} titleEn="EXPENSES REPORT" />
 
           {/* 1. Scope & Meta Strip */}
-          <View style={[s.scopeStrip, props.scopeNote ? { marginBottom: 4 } : null]} wrap={false}>
+          <View style={[s.scopeStrip, props.scopeNote ? { marginBottom: 4 } : {}]} wrap={false}>
             <View style={s.scopeItem}>
               <Text style={s.scopeLabel}>{ar('الفترة الزمنية')}</Text>
               <Text style={s.scopeValue}>{ar(periodLabel)}</Text>

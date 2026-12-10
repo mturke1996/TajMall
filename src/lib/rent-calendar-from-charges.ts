@@ -1,8 +1,8 @@
-import { isRentCategoryCode } from '@/lib/charge-invoice';
 import {
   applyExemptOverlayToCalendarMonths,
 } from '@/lib/rent-exempt-months';
-import type { TenantChargeWithRelations, TransactionWithRelations } from '@/lib/db/types';
+import type { TenantChargeWithRelations } from '@/lib/db/types';
+import { MONEY_EPSILON, roundMoney } from '@/lib/utils';
 import {
   monthKey,
   type RentCalendarMonth,
@@ -26,8 +26,6 @@ const CHARGE_STATUS_RANK: Record<string, number> = {
   UNPAID: 1,
 };
 
-const MONTH_KEY_RE = /(20\d{2})-(0[1-9]|1[0-2])/;
-
 export function chargeBelongsToTenant(
   charge: TenantChargeWithRelations,
   tenantId: string,
@@ -46,11 +44,15 @@ function activeRentJournalLinks(charge: TenantChargeWithRelations) {
   );
 }
 
-/** مبلغ مسدّد فعلياً — يستبعد قيوداً معكوسة أو محذوفة من الربط */
+/**
+ * مبلغ مسدّد فعلياً — يستبعد قيوداً معكوسة أو محذوفة من الربط.
+ * Sums of link amounts are rounded to the dirham: 100.1 + 100.1 + 100.1 is 300.29999… in binary, which must
+ * not read as short of a 300.3 charge.
+ */
 export function effectiveRentPaidOnCharge(
   charge: TenantChargeWithRelations,
 ): number {
-  const amount = Number(charge.amount) || 0;
+  const amount = roundMoney(Number(charge.amount) || 0);
   if (charge.journal?.status === 'REVERSED') {
     return 0;
   }
@@ -62,32 +64,36 @@ export function effectiveRentPaidOnCharge(
 
   const links = charge.rent_journal_links ?? [];
   if (links.length > 0) {
-    const fromLinks = activeRentJournalLinks(charge).reduce(
-      (sum, l) => sum + (Number(l.amount) || 0),
-      0,
+    const fromLinks = roundMoney(
+      activeRentJournalLinks(charge).reduce((sum, l) => sum + (Number(l.amount) || 0), 0),
     );
     return Math.min(Math.max(fromLinks, 0), amount);
   }
 
-  return Math.min(Math.max(Number(charge.total_paid) || 0, 0), amount);
+  return Math.min(Math.max(roundMoney(Number(charge.total_paid) || 0), 0), amount);
 }
 
 function monthStatusFromCharge(charge: TenantChargeWithRelations): RentMonthStatus {
-  const amount = Number(charge.amount) || 0;
+  const amount = roundMoney(Number(charge.amount) || 0);
   const paid = effectiveRentPaidOnCharge(charge);
-  if (amount > 0 && paid >= amount) return 'paid';
-  if (paid > 0) return 'partial';
+  if (amount > 0 && paid + MONEY_EPSILON >= amount) return 'paid';
+  if (paid > MONEY_EPSILON) return 'partial';
   return 'unpaid';
 }
 
-function chargeIsMorePaid(
+/**
+ * Of two RENT charges for the same month (a duplicate), the one that says more has been paid: by status
+ * (PAID > PARTIAL > UNPAID), then by the amount paid. Every view that picks one charge per month uses this, so the
+ * calendar and the journal-link screens show the same charge.
+ */
+export function chargeIsMorePaid(
   a: TenantChargeWithRelations,
   b: TenantChargeWithRelations,
 ): boolean {
   const ra = CHARGE_STATUS_RANK[a.status] ?? 0;
   const rb = CHARGE_STATUS_RANK[b.status] ?? 0;
   if (ra !== rb) return ra > rb;
-  return Number(a.total_paid) > Number(b.total_paid);
+  return (Number(a.total_paid) || 0) - (Number(b.total_paid) || 0) > MONEY_EPSILON;
 }
 
 function pickBetterMonth(a: RentCalendarMonth, b: RentCalendarMonth): RentCalendarMonth {
@@ -205,71 +211,6 @@ export function buildRentCalendarFromCharges(
     contract_id: contractId,
     months: resolvedMonths,
   };
-}
-
-/** يستنتج شهر الإيجار من الوصف أو تاريخ المعاملة */
-export function inferRentMonthKey(
-  tx: { tx_date: string; description?: string | null },
-  year: number,
-): string | null {
-  const fromDesc = tx.description?.match(MONTH_KEY_RE);
-  if (fromDesc) {
-    const key = `${fromDesc[1]}-${fromDesc[2]}`;
-    if (key.startsWith(String(year))) return key;
-  }
-  const fromDate = tx.tx_date?.slice(0, 7);
-  if (fromDate?.startsWith(String(year))) return fromDate;
-  return null;
-}
-
-/** يرفع حالة الشهر إذا وُجد تحصيل إيجار دون تحديث المطالبة */
-export function applyRentTransactionsToCalendar(
-  calendar: TenantRentCalendar,
-  transactions: TransactionWithRelations[],
-): TenantRentCalendar {
-  const paidByMonth = new Map<string, number>();
-
-  for (const tx of transactions) {
-    if (tx.kind !== 'REVENUE') continue;
-    if (!isRentCategoryCode(tx.category?.code)) continue;
-    const month = inferRentMonthKey(tx, calendar.year);
-    if (!month) continue;
-    paidByMonth.set(
-      month,
-      (paidByMonth.get(month) ?? 0) + (Number(tx.amount) || 0),
-    );
-  }
-
-  const months = calendar.months.map((m) => {
-    if (m.status === 'paid') return m;
-
-    const txPaid = paidByMonth.get(m.month) ?? 0;
-    if (txPaid <= 0) return m;
-
-    const expected =
-      m.amount > 0 ? m.amount : calendar.monthly_rent > 0 ? calendar.monthly_rent : 0;
-    const combinedPaid = m.paid + txPaid;
-
-    if (expected > 0 && combinedPaid >= expected * 0.99) {
-      return {
-        ...m,
-        status: 'paid' as const,
-        paid: Math.max(m.paid, combinedPaid),
-      };
-    }
-
-    if (combinedPaid > 0) {
-      return {
-        ...m,
-        status: 'partial' as const,
-        paid: Math.max(m.paid, combinedPaid),
-      };
-    }
-
-    return m;
-  });
-
-  return { ...calendar, months };
 }
 
 export function mergeTenantRentCalendars(

@@ -10,7 +10,7 @@ import { readTags, toSinceMonth } from '@/lib/contacts/contact-tags';
 import { normalizePhoneForSave } from '@/lib/contacts/phone';
 import { DEFAULT_ANNUAL_LEAVE_DAYS, type EmploymentType } from '@/lib/leave';
 import { NEEDS_DB_UPDATE, friendlyError } from '@/lib/user-messages';
-import { parseAmountInput } from '@/lib/utils';
+import { parseAmountInput, roundMoney, todayISODate } from '@/lib/utils';
 
 /** قيمة من Supabase قد تكون number (numeric) أو string */
 function toFormString(value: unknown): string {
@@ -74,16 +74,24 @@ export const SUPPLY_CATEGORY: Partial<Record<ContactBusinessRole, string>> = {
 
 export const LANDLORD_TITLE = 'مؤجر للمول';
 
-/** What only an employee has: the pay, the file (bank, emergency contact, leave) and the kind of employment. */
+/** How an employee's salary is paid: in cash from a cash box, or by transfer to their bank account. */
+export type EmployeePayMethod = 'CASH' | 'BANK';
+
+/**
+ * What only an employee has. A new employee needs one monthly figure (`ContactFormState.salary`) and how it is paid;
+ * the rest is optional and folded away under «تفاصيل إضافية».
+ */
 export type EmployeeFormFields = {
+  payMethod: EmployeePayMethod;
+  bankName: string;
+  /** the account number or the IBAN, in one field: an IBAN is recognised when saved */
+  bankAccount: string;
+  /** optional: the part of the monthly salary that is a housing or transport allowance (included in the total) */
+  housing: string;
+  transport: string;
   employmentType: EmploymentType;
   /** the end of a contract or temporary employment (YYYY-MM-DD) */
   contractEnd: string;
-  housing: string;
-  transport: string;
-  bankName: string;
-  bankAccount: string;
-  iban: string;
   emergencyName: string;
   emergencyPhone: string;
   annualLeaveDays: string;
@@ -108,7 +116,7 @@ export type ContactFormState = {
   contract_end: string;
   job_title: string;
   department: string;
-  /** the basic salary of an employee; the contact card keeps this plus the allowances (see `salaryTotal`) */
+  /** the monthly salary of an employee, everything included (allowances are a part of it, not added to it) */
   salary: string;
   hire_date: string;
   is_active: boolean;
@@ -121,13 +129,13 @@ export type ContactFormState = {
 };
 
 export const defaultEmployeeFields = (): EmployeeFormFields => ({
-  employmentType: 'FULL_TIME',
-  contractEnd: '',
-  housing: '',
-  transport: '',
+  payMethod: 'CASH',
   bankName: '',
   bankAccount: '',
-  iban: '',
+  housing: '',
+  transport: '',
+  employmentType: 'FULL_TIME',
+  contractEnd: '',
   emergencyName: '',
   emergencyPhone: '',
   annualLeaveDays: String(DEFAULT_ANNUAL_LEAVE_DAYS),
@@ -161,7 +169,8 @@ export const defaultContactFormState = (
   job_title: '',
   department: '',
   salary: '',
-  hire_date: '',
+  // a new employee starts today unless the person picks another day
+  hire_date: role === 'EMPLOYEE' ? todayISODate() : '',
   is_active: true,
   notes: '',
   since: '',
@@ -252,8 +261,6 @@ export type ContactUpsertPayload = {
   is_active: boolean;
 };
 
-const round3 = (n: number) => Math.round(n * 1000) / 1000;
-
 /** A typed amount, 0 when blank or not a number (validation reports the latter before anything is saved). */
 export function amountOf(value: string | null | undefined): number {
   const n = parseAmountInput(String(value ?? ''));
@@ -263,10 +270,15 @@ export function amountOf(value: string | null | undefined): number {
 /** The employee part of a form; a hand-built or older state may not carry one. */
 export const employeeOf = (form: Pick<ContactFormState, 'employee'>): EmployeeFormFields => form.employee ?? defaultEmployeeFields();
 
-/** The monthly pay of an employee: basic salary plus housing and transport. This is what the contact card keeps. */
-export function salaryTotal(form: Pick<ContactFormState, 'salary' | 'employee'>): number {
+/** The monthly pay of an employee, everything included: the one figure the form asks for and the contact card keeps. */
+export function salaryTotal(form: Pick<ContactFormState, 'salary'>): number {
+  return roundMoney(amountOf(form.salary));
+}
+
+/** The allowances typed as a part of the monthly salary (housing plus transport). */
+export function allowancesOf(form: Pick<ContactFormState, 'employee'>): number {
   const e = employeeOf(form);
-  return round3(amountOf(form.salary) + amountOf(e.housing) + amountOf(e.transport));
+  return roundMoney(amountOf(e.housing) + amountOf(e.transport));
 }
 
 const isBlank = (v: string | null | undefined) => (v ?? '').trim() === '';
@@ -323,8 +335,7 @@ export function buildContactPayload(form: ContactFormState, baseline?: ContactFo
   // role it would make a vendor read as a landlord
   if (role !== 'LANDLORD' && role !== 'TENANT' && role !== 'CUSTOMER') monthlyRent = null;
 
-  const e = employeeOf(form);
-  const pay = role === 'EMPLOYEE' && [form.salary, e.housing, e.transport].some((v) => !isBlank(v));
+  const pay = role === 'EMPLOYEE' && !isBlank(form.salary);
   const salary = pay ? String(salaryTotal(form)) : null;
 
   const untouched = (key: 'phone' | 'phone2') => !!baseline && baseline[key] === form[key];

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import React from 'react';
 import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer';
 import { ReportPageFrame } from './ReportPageFrame';
@@ -212,6 +211,16 @@ const s = StyleSheet.create({
     borderRadius: 2,
     textAlign: 'center',
   },
+  rentBadgeGeneral: {
+    backgroundColor: '#f1f5f9',
+    color: '#475569',
+    fontSize: 7,
+    fontWeight: 'bold',
+    paddingVertical: 2,
+    paddingHorizontal: 5,
+    borderRadius: 2,
+    textAlign: 'center',
+  },
   emptyBox: {
     paddingVertical: 24,
     paddingHorizontal: 16,
@@ -270,6 +279,9 @@ export type PeriodJournalExecutivePdfProps = {
   currentPeriodCount?: number;
   futurePeriodTotal?: number;
   futurePeriodCount?: number;
+  /** entries whose description names no rent month; when left out, what the three above leave of the grand total */
+  generalPeriodTotal?: number;
+  generalPeriodCount?: number;
   bankGroups: PeriodJournalBankGroup[];
   categoriesSummary?: Array<{ name: string; code: string; count: number; total: number }>;
   paymentMethodsSummary?: Array<{ method: string; labelAr: string; count: number; total: number }>;
@@ -285,6 +297,44 @@ export type PeriodJournalExecutivePdfProps = {
   signature?: boolean;
 };
 
+type RentMonthBucket = { total: number; count: number };
+
+/**
+ * The rent-month split the KPI strip prints. Every entry is in exactly one bucket, so the four add up to the grand
+ * total: a caller that leaves the GENERAL bucket out gets what the other three leave of it (counted in thousandths,
+ * so 0.1 + 0.2 leaves no drift). A bucket of 0 is a real 0, never replaced by the grand total.
+ */
+export function executiveRentMonthSplit(
+  p: Pick<
+    PeriodJournalExecutivePdfProps,
+    | 'grandTotal'
+    | 'totalEntries'
+    | 'priorPeriodTotal'
+    | 'priorPeriodCount'
+    | 'currentPeriodTotal'
+    | 'currentPeriodCount'
+    | 'futurePeriodTotal'
+    | 'futurePeriodCount'
+    | 'generalPeriodTotal'
+    | 'generalPeriodCount'
+  >,
+): { prior: RentMonthBucket; current: RentMonthBucket; future: RentMonthBucket; general: RentMonthBucket } {
+  const millis = (n: number | undefined) => Math.round((n ?? 0) * 1000);
+  const prior = { total: p.priorPeriodTotal ?? 0, count: p.priorPeriodCount ?? 0 };
+  const current = { total: p.currentPeriodTotal ?? 0, count: p.currentPeriodCount ?? 0 };
+  const future = { total: p.futurePeriodTotal ?? 0, count: p.futurePeriodCount ?? 0 };
+  const general = {
+    total:
+      p.generalPeriodTotal ??
+      (millis(p.grandTotal) - millis(prior.total) - millis(current.total) - millis(future.total)) / 1000,
+    count: p.generalPeriodCount ?? Math.max(0, p.totalEntries - prior.count - current.count - future.count),
+  };
+  return { prior, current, future, general };
+}
+
+/** a bucket with no entry and no money is left off the KPI strip; the ones shown still add up to the grand total */
+const hasBucket = (b: RentMonthBucket) => b.count > 0 || Math.abs(b.total) >= 0.0005;
+
 export function PeriodJournalExecutivePDF({
   titleAr = 'قيد الفترة المحاسبي المعتمد',
   subtitleAr,
@@ -295,12 +345,14 @@ export function PeriodJournalExecutivePDF({
   viewLevel = 'SUMMARY_ONLY',
   grandTotal,
   totalEntries,
-  priorPeriodTotal = 0,
-  priorPeriodCount = 0,
-  currentPeriodTotal = 0,
-  currentPeriodCount = 0,
-  futurePeriodTotal = 0,
-  futurePeriodCount = 0,
+  priorPeriodTotal,
+  priorPeriodCount,
+  currentPeriodTotal,
+  currentPeriodCount,
+  futurePeriodTotal,
+  futurePeriodCount,
+  generalPeriodTotal,
+  generalPeriodCount,
   bankGroups,
   categoriesSummary = [],
   paymentMethodsSummary = [],
@@ -311,6 +363,18 @@ export function PeriodJournalExecutivePDF({
 }: PeriodJournalExecutivePdfProps) {
   const subtitle = subtitleAr || `${periodLabel} · ${categoryLabel} · ${basisLabel}`;
   const docTitle = documentTitle || `${BRAND.name} - ${titleAr} - ${periodLabel}`;
+  const { prior, current, future, general } = executiveRentMonthSplit({
+    grandTotal,
+    totalEntries,
+    priorPeriodTotal,
+    priorPeriodCount,
+    currentPeriodTotal,
+    currentPeriodCount,
+    futurePeriodTotal,
+    futurePeriodCount,
+    generalPeriodTotal,
+    generalPeriodCount,
+  });
 
   return (
     <Document title={docTitle} author={BRAND.fullName}>
@@ -357,27 +421,44 @@ export function PeriodJournalExecutivePDF({
               </Text>
             </View>
 
-            {priorPeriodTotal > 0 ? (
+            {hasBucket(prior) ? (
               <View style={s.kpiCell}>
                 <Text style={s.kpiLabel}>{ar('متأخرات شهور سابقة')}</Text>
-                <PdfReportMoney amount={priorPeriodTotal} bold color="#b45309" />
+                <PdfReportMoney amount={prior.total} bold color="#b45309" showZero />
                 <Text style={{ fontSize: 7, color: '#b45309', textAlign: 'right', marginTop: 2 }}>
-                  {ar(`${priorPeriodCount} حركة سابقة`)}
+                  {ar(`${prior.count} حركة سابقة`)}
                 </Text>
               </View>
             ) : null}
 
+            {/* always shown, with its own figure: a month with no entry for itself shows 0, not the grand total */}
             <View style={s.kpiCell}>
               <Text style={s.kpiLabel}>{ar('حركات الشهر الحالي')}</Text>
-              <PdfReportMoney
-                amount={currentPeriodTotal > 0 ? currentPeriodTotal : grandTotal}
-                bold
-                color={PDF.success}
-              />
+              <PdfReportMoney amount={current.total} bold color={PDF.success} showZero />
               <Text style={{ fontSize: 7, color: PDF.success, textAlign: 'right', marginTop: 2 }}>
-                {ar(`${currentPeriodCount > 0 ? currentPeriodCount : totalEntries} حركة حالية`)}
+                {ar(`${current.count} حركة حالية`)}
               </Text>
             </View>
+
+            {hasBucket(future) ? (
+              <View style={s.kpiCell}>
+                <Text style={s.kpiLabel}>{ar('مقدم عن شهور لاحقة')}</Text>
+                <PdfReportMoney amount={future.total} bold color="#3730a3" showZero />
+                <Text style={{ fontSize: 7, color: '#3730a3', textAlign: 'right', marginTop: 2 }}>
+                  {ar(`${future.count} حركة مقدمة`)}
+                </Text>
+              </View>
+            ) : null}
+
+            {hasBucket(general) ? (
+              <View style={s.kpiCell}>
+                <Text style={s.kpiLabel}>{ar('حركات بدون شهر محدد')}</Text>
+                <PdfReportMoney amount={general.total} bold color="#475569" showZero />
+                <Text style={{ fontSize: 7, color: '#475569', textAlign: 'right', marginTop: 2 }}>
+                  {ar(`${general.count} حركة بلا شهر`)}
+                </Text>
+              </View>
+            ) : null}
 
             <View style={s.kpiCell}>
               <Text style={s.kpiLabel}>{ar('الحسابات والمصارف')}</Text>
@@ -554,7 +635,7 @@ export function PeriodJournalExecutivePDF({
                 </View>
               );
 
-              const renderItem = (it, idx) => {
+              const renderItem = (it: (typeof bg.items)[number], idx: number) => {
                 const isAlt = idx % 2 === 1;
                 return (
                   <View
@@ -568,7 +649,7 @@ export function PeriodJournalExecutivePDF({
 
                     <Text
                       style={[pdfReportTable.tdAr, { width: W_DETAILED.desc, fontSize: 8 }]}
-                      numberOfLines={2}
+                     
                     >
                       {ar(it.description || '—')}
                     </Text>
@@ -593,6 +674,8 @@ export function PeriodJournalExecutivePDF({
                         <Text style={s.rentBadgeFuture}>
                           {ar(`مقدم: ${it.targetRentMonth || 'مستقبلي'}`)}
                         </Text>
+                      ) : it.targetMonthStatus === 'GENERAL' ? (
+                        <Text style={s.rentBadgeGeneral}>{ar('بدون شهر محدد')}</Text>
                       ) : (
                         <Text style={s.rentBadgeCurrent}>
                           {ar(it.targetRentMonth || 'الشهر الحالي')}
@@ -634,7 +717,7 @@ export function PeriodJournalExecutivePDF({
 
               const detailTable = (
                 <>
-                  <View style={[pdfReportTable.tableWrap, detailSplit ? CARD_OPEN_BOTTOM : null]}>
+                  <View style={[pdfReportTable.tableWrap, detailSplit ? CARD_OPEN_BOTTOM : {}]}>
                     <View style={pdfReportTable.tableHead} fixed>
                       <Text style={[pdfReportTable.th, { width: W_DETAILED.amount }]}>{ar('المبلغ')}</Text>
                       <Text style={[pdfReportTable.thAr, { width: W_DETAILED.desc }]}>{ar('البيان والتفاصيل')}</Text>
@@ -687,7 +770,7 @@ export function PeriodJournalExecutivePDF({
           )}
 
           {/* 4. Final Balanced Grand Total Bar — kept with the caption (14pt of air after the detailed tables, as the summary groups have) */}
-          <View wrap={false} style={viewLevel !== 'SUMMARY_ONLY' && bankGroups.length > 0 ? { marginTop: 14 } : null}>
+          <View wrap={false} style={viewLevel !== 'SUMMARY_ONLY' && bankGroups.length > 0 ? { marginTop: 14 } : undefined}>
             <View style={pdfReportTable.totalBar}>
               <View style={pdfReportTable.totalCluster}>
                 <View style={pdfReportTable.totalMini}>

@@ -1,4 +1,3 @@
-// @ts-nocheck — react-pdf JSX styles
 import React from 'react';
 import { Page, Text, View } from '@react-pdf/renderer';
 import { ar } from './arabicPDF';

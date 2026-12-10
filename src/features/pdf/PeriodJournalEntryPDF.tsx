@@ -1,4 +1,3 @@
-// @ts-nocheck
 import React from 'react';
 import { Document, Text, View, StyleSheet } from '@react-pdf/renderer';
 import { ReportPageFrame } from './ReportPageFrame';
@@ -303,7 +302,7 @@ function UnifiedSummaryTable({ lines }: { lines: PeriodJournalLine[] }) {
 
   return (
     <>
-      <View style={[pdfReportTable.tableWrap, split ? CARD_OPEN_BOTTOM : null]}>
+      <View style={[pdfReportTable.tableWrap, split ? CARD_OPEN_BOTTOM : {}]}>
         <View style={pdfReportTable.tableHead} fixed>
           <Text style={[pdfReportTable.th, { width: W.net }]}>{ar('الصافي')}</Text>
           <Text style={[pdfReportTable.th, { width: W.credit }]}>{ar('دائن')}</Text>

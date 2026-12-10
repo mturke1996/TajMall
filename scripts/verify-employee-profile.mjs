@@ -1,12 +1,14 @@
 /**
  * The figures behind the employee screens, with no database: months, the five figures of a profile, the status,
  * the merged history, the year of leave as a strip, the check a leave request goes through, the months a bonus or
- * deduction can go to, and the directory rows with their filters and totals.
+ * deduction can go to, the directory rows with their filters and totals, and the one way a salary is paid (which
+ * month, what is left to do before paying, the cash box it starts on) with the statement of an employee's money.
  *   npx tsx scripts/verify-employee-profile.mjs
  */
 import assert from 'node:assert/strict';
 
 const P = await import('../src/lib/employees/employee-profile.ts');
+const F = await import('../src/lib/employees/salary-flow.ts');
 
 let passed = 0;
 const check = (name, fn) => {
@@ -114,6 +116,16 @@ check('nothing due is zero and has no oldest month', () => {
   assert.deepEqual(k.due, { total: 0, months: 0, oldestMonth: null, oldestLineId: null });
 });
 
+check('the last salary paid is the latest posted month with a payment, and says whether it was paid in full', () => {
+  const lines = [line('a', '2026-08-01', 2000, 2000), line('b', '2026-09-01', 2000, 500), line('c', '2026-10-01', 2000, 0), line('d', '2026-11-01', 2000, 2000, 'DRAFT')];
+  assert.deepEqual(P.lastPaidOf(lines), { month: '2026-09', paid: 500, complete: false }, 'a month with nothing paid and a draft do not count');
+  assert.deepEqual(P.lastPaidOf([line('a', '2026-08', 2000, 2000)]), { month: '2026-08', paid: 2000, complete: true });
+  assert.equal(P.lastPaidOf([line('a', '2026-08', 2000, 0)]), null, 'nothing paid yet');
+  assert.equal(P.lastPaidOf([]), null);
+  assert.deepEqual(P.buildEmployeeKpis({ structures: [], lines, advances: [], today: TODAY }).lastPaid, { month: '2026-09', paid: 500, complete: false });
+  assert.equal(F.lastPaidOf, P.lastPaidOf, 'the directory, the profile and the pay dialog share one rule');
+});
+
 check('the advance balance counts open advances only and the instalment never exceeds what is left', () => {
   const k = P.buildEmployeeKpis({
     structures: [],
@@ -163,6 +175,8 @@ check('status: an end of service beats everything, then inactive, then leave, th
   assert.equal(st({ terminationDate: '2026-10-19' }).key, 'working', 'the last day of service is still a working day');
   assert.equal(st({ terminationDate: '2026-12-31' }).key, 'working');
   assert.equal(st({ terminationDate: '2026-10-01' }).tone, 'danger');
+  assert.equal(st({ isActive: false, terminationDate: '2026-10-19' }).key, 'ended', 'a file closed on the last day of service has ended');
+  assert.equal(st({ isActive: false, terminationDate: '2026-12-31' }).key, 'inactive', 'a closed file with a later end date is inactive until then');
 });
 
 // ── history ─────────────────────────────────────────────────────────────────
@@ -582,6 +596,151 @@ check('an employee whose service ended is listed with the inactive ones, not the
   assert.equal(P.filterDirectory(rows, {}).length, 0);
   assert.equal(P.filterDirectory(rows, { filter: 'inactive' }).length, 1);
   assert.equal(P.directoryStats(rows).headcount, 0);
+});
+
+check('a directory row shows the last salary paid and what is still due, from the posted lines', () => {
+  const rows = P.buildDirectoryRows({
+    contacts: [contact('e-0', 'أحمد سالم')],
+    outstanding: [
+      { id: 'l9', employee_id: 'e-0', period_month: '2026-09-01', outstanding: '0', paid: '2000', run_status: 'POSTED' },
+      { id: 'l10', employee_id: 'e-0', period_month: '2026-10-01', outstanding: '2000', paid: '0', run_status: 'POSTED' },
+    ],
+    today: TODAY,
+  });
+  assert.deepEqual(rows[0].lastPaid, { month: '2026-09', paid: 2000, complete: true });
+  assert.equal(rows[0].dueNow, 2000);
+  assert.equal(rows[0].dueLineId, 'l10');
+  assert.equal(directory().find((r) => r.id === 'e-2').lastPaid, null, 'lines without what was paid show no last salary');
+});
+
+check('a timestamp is the day it is in Libya, whatever the device time zone', () => {
+  const prev = process.env.TZ;
+  process.env.TZ = 'America/New_York';
+  try {
+    assert.equal(P.localDayOf('2026-10-15T23:30:00Z'), '2026-10-16', '01:30 on the 16th in Tripoli');
+    assert.equal(P.localDayOf('2026-10-15T21:30:00Z'), '2026-10-15');
+    assert.equal(P.localDayOf('2026-10-15'), '2026-10-15');
+    assert.equal(P.localDayOf(null), '');
+  } finally {
+    if (prev === undefined) delete process.env.TZ;
+    else process.env.TZ = prev;
+  }
+});
+
+// ── paying a salary ─────────────────────────────────────────────────────────
+
+const run = (id, month, status) => ({ id, period_month: month, status });
+
+check('the month to pay is the oldest one still owed, else a month left unfinished, else the next one, else this one', () => {
+  const pick = (runs, lines, today = TODAY) => F.suggestedPayMonth({ runs, lines, today });
+  assert.equal(pick([run('r8', '2026-08-01', 'POSTED'), run('r9', '2026-09-01', 'POSTED')], [line('l8', '2026-08-01', 2000, 1500), line('l9', '2026-09-01', 2000, 0)]), '2026-08');
+  assert.equal(pick([run('r9', '2026-09-01', 'POSTED'), run('r10', '2026-10-01', 'DRAFT')], [line('l9', '2026-09-01', 2000, 2000)]), '2026-10', 'a prepared month that was not posted');
+  assert.equal(pick([run('r8', '2026-08-01', 'POSTED')], [line('l8', '2026-08-01', 2000, 2000)]), '2026-09', 'the month after the last posted one');
+  assert.equal(pick([run('r10', '2026-10-01', 'POSTED')], [line('l10', '2026-10-01', 2000, 2000)]), '2026-10', 'never a month in the future');
+  assert.equal(pick([run('r11', '2026-11-01', 'DRAFT')], []), '2026-10', 'a month prepared ahead is not offered first');
+  assert.equal(pick([], []), '2026-10', 'nothing yet: this month');
+  assert.equal(pick([], [], '2027-01-03'), '2027-01');
+});
+
+check('the months offered are the two before this one, this one and every month still owed, oldest first', () => {
+  const choices = (lines, today = TODAY) => F.payMonthChoices({ runs: [], lines, today });
+  assert.deepEqual(choices([]), ['2026-08', '2026-09', '2026-10']);
+  assert.deepEqual(choices([line('l5', '2026-05-01', 2000, 0)]), ['2026-05', '2026-08', '2026-09', '2026-10']);
+  assert.deepEqual(choices([], '2027-01-03'), ['2026-11', '2026-12', '2027-01'], 'across the new year');
+});
+
+check('a month is paid only once it is posted; before that it is finished first, and a paid month says so', () => {
+  const state = (month, runs, lines) => F.salaryPayState({ month, runs, lines });
+  const runs = [run('r8', '2026-08-01', 'POSTED'), run('r9', '2026-09-01', 'POSTED'), run('r10', '2026-10-01', 'DRAFT')];
+  const lines = [line('l8', '2026-08-01', 2000, 2000), line('l9', '2026-09-01', 2000, 500), line('l10', '2026-10-01', 2000, 0, 'DRAFT')];
+  assert.equal(state('2026-09', runs, lines).kind, 'pay');
+  assert.equal(state('2026-09-01', runs, lines).line.id, 'l9', 'a date names its month');
+  assert.equal(state('2026-08', runs, lines).kind, 'paid');
+  assert.deepEqual(state('2026-10', runs, lines), { kind: 'finish', month: '2026-10', status: 'DRAFT', inRun: true });
+  assert.deepEqual(state('2026-11', runs, lines), { kind: 'finish', month: '2026-11', status: null, inRun: false });
+  assert.deepEqual(state('2026-08', runs, []), { kind: 'not_in_run', month: '2026-08' }, 'posted without this employee');
+});
+
+check('finishing a month takes only the steps left, and an out-of-date one is prepared again first', () => {
+  assert.deepEqual(F.finishSteps('POSTED', false), []);
+  assert.deepEqual(F.finishSteps('APPROVED', false), ['post']);
+  assert.deepEqual(F.finishSteps('APPROVED', true), ['prepare', 'approve', 'post']);
+  assert.deepEqual(F.finishSteps('DRAFT', false), ['approve', 'post']);
+  assert.deepEqual(F.finishSteps('DRAFT', true), ['prepare', 'approve', 'post']);
+  assert.deepEqual(F.finishSteps(null, false), ['prepare', 'approve', 'post']);
+});
+
+check('an employee with an account number or an IBAN is paid by bank, from a bank account and by transfer', () => {
+  assert.equal(F.paysByBank(null), false);
+  assert.equal(F.paysByBank(detailsOf('e-0')), false);
+  assert.equal(F.paysByBank(detailsOf('e-0', { bank_name: 'مصرف الجمهورية' })), false, 'a bank name alone is not an account');
+  assert.equal(F.paysByBank(detailsOf('e-0', { bank_account: ' ' })), false);
+  assert.equal(F.paysByBank(detailsOf('e-0', { bank_account: '001-22' })), true);
+  assert.equal(F.paysByBank(detailsOf('e-0', { iban: 'LY83002000123456789012345' })), true);
+  const boxes = [
+    { id: 'petty', kind: 'CASH', code: 'PETTY' },
+    { id: 'cash', kind: 'CASH', code: 'CASH' },
+    { id: 'bank', kind: 'BANK', code: 'BNK-1' },
+  ];
+  assert.deepEqual(F.paymentDefaults(boxes, true), { cashboxId: 'bank', method: 'TRANSFER' });
+  assert.deepEqual(F.paymentDefaults(boxes, false), { cashboxId: 'cash', method: 'CASH' }, 'the main cash box first');
+  assert.deepEqual(F.paymentDefaults(boxes.slice(0, 2), true), { cashboxId: 'cash', method: 'CASH' }, 'no bank account: the cash box');
+  assert.deepEqual(F.paymentDefaults([], false), { cashboxId: '', method: 'CASH' });
+  assert.equal(F.methodForCashbox('BANK'), 'TRANSFER');
+  assert.equal(F.methodForCashbox('CARD'), 'CARD');
+  assert.equal(F.methodForCashbox('CASH'), 'CASH');
+  assert.equal(F.methodForCashbox(null), 'CASH');
+});
+
+check('a posted salary is owed on the last day of its month, leap years included', () => {
+  assert.equal(F.monthEndDay('2026-02'), '2026-02-28');
+  assert.equal(F.monthEndDay('2028-02-01'), '2028-02-29');
+  assert.equal(F.monthEndDay('2026-12'), '2026-12-31');
+  assert.equal(F.monthEndDay('2026-09-15T10:00:00Z'), '2026-09-30');
+  assert.equal(F.monthEndDay(''), '');
+});
+
+const sLine = (id, month, net, instalment, status = 'POSTED') => ({ id, period_month: month, run_status: status, net: String(net), advance_repayment: String(instalment) });
+
+check('the statement lists every salary, payment and advance in date order with a running balance', () => {
+  const st = F.buildEmployeeStatement({
+    lines: [sLine('l8', '2026-08-01', 1500, 500), sLine('l9', '2026-09-01', 1500, 500), sLine('l10', '2026-10-01', 1500, 500, 'DRAFT')],
+    payments: [
+      { id: 'p1', run_line_id: 'l8', amount: '1500', paid_on: '2026-09-02' },
+      { id: 'p2', run_line_id: 'l9', amount: '1000.000', paid_on: '2026-10-03T08:00:00Z' },
+    ],
+    advances: [
+      { id: 'a1', issued_on: '2026-07-20', amount: '1500', status: 'OPEN' },
+      { id: 'a2', issued_on: '2026-08-15', amount: '900', status: 'CANCELLED' },
+    ],
+  });
+  assert.deepEqual(
+    st.entries.map((e) => [e.type, e.day, e.month, e.credit, e.debit, e.balance, e.instalment]),
+    [
+      ['advance', '2026-07-20', null, 0, 1500, -1500, 0],
+      ['salary', '2026-08-31', '2026-08', 2000, 0, 500, 500],
+      ['payment', '2026-09-02', '2026-08', 0, 1500, -1000, 0],
+      ['salary', '2026-09-30', '2026-09', 2000, 0, 1000, 500],
+      ['payment', '2026-10-03', '2026-09', 0, 1000, 0, 0],
+    ],
+    'a draft month and a cancelled advance are not money that moved',
+  );
+  assert.equal(st.earned, 4000);
+  assert.equal(st.received, 4000);
+  // 500 still owed on September's salary, 500 still owed on the advance: they cancel out
+  assert.equal(st.balance, 0);
+});
+
+check('the statement balance is what is owed on salaries less what is owed on advances', () => {
+  const st = F.buildEmployeeStatement({
+    lines: [sLine('l9', '2026-09-01', 2000.125, 0)],
+    payments: [{ id: 'p1', run_line_id: 'l9', amount: '1000.1', paid_on: '2026-09-30' }],
+    advances: [],
+  });
+  assert.deepEqual(st.entries.map((e) => e.type), ['salary', 'payment'], 'on one day the salary comes before its payment');
+  assert.equal(st.balance, 1000.025, 'three decimals, no floating-point dust');
+  const empty = F.buildEmployeeStatement({ lines: [], payments: [], advances: [] });
+  assert.deepEqual(empty, { entries: [], balance: 0, earned: 0, received: 0 });
 });
 
 console.log(`\n${passed} checks passed`);

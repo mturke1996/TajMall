@@ -1,4 +1,3 @@
-// @ts-nocheck
 /**
  * Small react-pdf blocks the options dialogs can switch on in a transactions report: the note that says
  * which filters were applied, the «أعدّه / اعتمده» lines and the «who printed it and when» line. They are

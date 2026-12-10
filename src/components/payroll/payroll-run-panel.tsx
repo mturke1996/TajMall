@@ -14,12 +14,12 @@ import { TajMallPdfToolbar } from '@/features/pdf/taj-mall-pdf-toolbar';
 import { cn, formatDate, formatMonthKeyAr, arabicCount } from '@/lib/utils';
 import {
   RUN_STATUS_LABEL,
+  FinishMonthError,
   payrollErrorMessage,
   shiftMonth,
-  useApprovePayrollRun,
+  useFinishPayrollMonth,
   usePayrollRunDifferences,
   usePayrollRunLines,
-  usePostPayrollRun,
   usePreparePayrollRun,
   useReversePayrollRun,
   type PayrollRun,
@@ -64,11 +64,10 @@ export function PayrollRunPanel({
   const { data: previousLines = [] } = usePayrollRunLines(previousRun?.id ?? null);
 
   const prepare = usePreparePayrollRun();
-  const approve = useApprovePayrollRun();
-  const post = usePostPayrollRun();
+  const finish = useFinishPayrollMonth();
   const reverse = useReversePayrollRun();
 
-  const [confirm, setConfirm] = useState<null | 'prepare' | 'approve' | 'post'>(null);
+  const [confirm, setConfirm] = useState<null | 'prepare' | 'approvePost' | 'post'>(null);
   const [reverseOpen, setReverseOpen] = useState(false);
   const [payLine, setPayLine] = useState<PayrollRunLine | null>(null);
   const [payAllOpen, setPayAllOpen] = useState(false);
@@ -227,38 +226,36 @@ export function PayrollRunPanel({
     try {
       if (confirm === 'prepare') {
         const res = await prepare.mutateAsync({ month });
-        toast.success(`أُعدّ كشف ${formatMonthKeyAr(month)}`, { description: arabicCount(res?.employees ?? 0, ['موظف واحد', 'موظفان', 'موظفين', 'موظفاً']) });
-      } else if (confirm === 'approve' && run) {
-        await approve.mutateAsync({ runId: run.id });
-        toast.success('اعتُمد الكشف', { description: 'يمكن الآن ترحيله إلى الدفاتر' });
-      } else if (confirm === 'post' && run) {
-        await post.mutateAsync({ runId: run.id });
-        toast.success('رُحّل الكشف', { description: 'سُجّل قيد الرواتب، ويمكن الآن صرف الرواتب' });
+        toast.success(`جُهّزت رواتب ${formatMonthKeyAr(month)}`, { description: `${arabicCount(res?.employees ?? 0, ['موظف واحد', 'موظفان', 'موظفين', 'موظفاً'])}. راجعها ثم اعتمدها.` });
+      } else if ((confirm === 'approvePost' || confirm === 'post') && run) {
+        // read the status now: after an approval that went through and a posting that did not, a retry only posts
+        await finish.mutateAsync({ month, runId: run.id, steps: status === 'DRAFT' ? ['approve', 'post'] : ['post'] });
+        toast.success(`اعتُمدت رواتب ${formatMonthKeyAr(month)} ورُحّلت`, { description: 'سُجّلت الرواتب مستحقة للموظفين، ويمكن الآن صرفها' });
       }
     } catch (e) {
-      toast.error('لم تكتمل العملية', { description: payrollErrorMessage(e) });
+      toast.error('لم تكتمل العملية', { description: e instanceof FinishMonthError ? e.describe() : payrollErrorMessage(e) });
       throw e; // keeps the confirmation open
     }
   }
 
   const confirmCopy = {
     prepare: {
-      title: run ? `إعادة إعداد كشف ${formatMonthKeyAr(month)}` : `إعداد كشف ${formatMonthKeyAr(month)}`,
+      title: run ? `إعادة تجهيز رواتب ${formatMonthKeyAr(month)}` : `تجهيز رواتب ${formatMonthKeyAr(month)}`,
       description: run
-        ? 'يُعاد حساب كل الأسطر من هياكل الرواتب والحركات المعتمدة والسلف. يعود الكشف مسودة ويحتاج اعتماداً جديداً.'
-        : 'يُحسب راتب كل موظف نشط من هيكل راتبه، وتُضاف المكافآت والخصومات المعتمدة لهذا الشهر وتُستقطع أقساط السلف.',
-      label: run ? 'أعد الإعداد' : 'أعدّ الكشف',
+        ? 'يُعاد حساب راتب كل موظف من راتبه المحدد والمكافآت والخصومات المعتمدة والسلف. تعود الرواتب للمراجعة وتحتاج اعتماداً جديداً.'
+        : 'يُحسب راتب كل موظف نشط من راتبه المحدد، وتُضاف المكافآت والخصومات المعتمدة لهذا الشهر وتُستقطع أقساط السلف.',
+      label: run ? 'أعد التجهيز' : 'جهّز الرواتب',
     },
-    approve: {
-      title: `اعتماد كشف ${formatMonthKeyAr(month)}`,
-      description: 'بعد الاعتماد لا تتغير الأسطر إلا بإعادة الإعداد. راجع الصافي لكل موظف قبل الاعتماد.',
-      label: 'اعتمد الكشف',
+    approvePost: {
+      title: `اعتماد وترحيل رواتب ${formatMonthKeyAr(month)}`,
+      description:
+        'تُعتمد الرواتب وتُسجَّل في الدفاتر مستحقة للموظفين، ثم تُصرف من هنا أو من ملف كل موظف. لا تتغيّر رواتب الشهر بعد الترحيل إلا بعكسه.',
+      label: 'اعتمد ورحّل',
     },
     post: {
-      title: `ترحيل كشف ${formatMonthKeyAr(month)} إلى الدفاتر`,
-      description:
-        'يُنشأ قيد واحد متوازن: مصروف الرواتب والمكافآت مديناً، والرواتب المستحقة والسلف والجزاءات دائنة. لا يُعدَّل الشهر بعد الترحيل إلا بعكسه.',
-      label: 'رحّل الكشف',
+      title: `ترحيل رواتب ${formatMonthKeyAr(month)} إلى الدفاتر`,
+      description: 'تُسجَّل الرواتب المعتمدة في الدفاتر مستحقة للموظفين، ثم تُصرف. لا تتغيّر رواتب الشهر بعد الترحيل إلا بعكسه.',
+      label: 'رحّل الرواتب',
     },
   } as const;
 
@@ -268,7 +265,7 @@ export function PayrollRunPanel({
       return (
         <Button className={PHONE_TAP} onClick={() => setConfirm('prepare')} disabled={employeeCount === 0}>
           <FileSpreadsheet />
-          أعدّ كشف الشهر
+          جهّز رواتب الشهر
         </Button>
       );
     if (status === 'DRAFT')
@@ -276,12 +273,12 @@ export function PayrollRunPanel({
         <>
           <Button variant="outline" className={PHONE_TAP} onClick={() => setConfirm('prepare')}>
             <RefreshCw />
-            أعد الإعداد
+            أعد التجهيز
           </Button>
           {canApprove ? (
-            <Button className={PHONE_TAP} onClick={() => setConfirm('approve')} disabled={lines.length === 0 || stale}>
+            <Button className={PHONE_TAP} onClick={() => setConfirm('approvePost')} disabled={lines.length === 0 || stale}>
               <ClipboardCheck />
-              اعتمد الكشف
+              اعتمد ورحّل
             </Button>
           ) : (
             <span className="text-[12.5px] text-muted-foreground">بانتظار اعتماد المالك أو المدير</span>
@@ -293,11 +290,11 @@ export function PayrollRunPanel({
         <>
           <Button variant="outline" className={PHONE_TAP} onClick={() => setConfirm('prepare')}>
             <RefreshCw />
-            أعد الإعداد
+            أعد التجهيز
           </Button>
           <Button className={PHONE_TAP} onClick={() => setConfirm('post')} disabled={stale}>
             <BookCheck />
-            رحّل إلى الدفاتر
+            رحّل الرواتب
           </Button>
         </>
       );
@@ -356,20 +353,20 @@ export function PayrollRunPanel({
         {stale && (
           <div className="flex flex-col gap-2 rounded-lg border border-warning-line bg-warning-soft px-3 py-2.5 text-[12.5px] text-warning-ink sm:flex-row sm:items-center sm:justify-between">
             <p>
-              تغيّرت بيانات {arabicCount(staleCount, ['موظف واحد', 'موظفين', 'موظفين', 'موظفاً'])} بعد إعداد الكشف (حركة اعتُمدت أو أُلغيت،
-              سلفة، أو تعديل راتب). أعد إعداد الكشف ليعكس البيانات الحالية قبل الاعتماد أو الترحيل.
+              تغيّرت بيانات {arabicCount(staleCount, ['موظف واحد', 'موظفين', 'موظفين', 'موظفاً'])} بعد تجهيز الرواتب (حركة اعتُمدت أو أُلغيت،
+              سلفة، أو تعديل راتب). أعد التجهيز ليعكس البيانات الحالية قبل الاعتماد والترحيل.
             </p>
             <Button size="sm" variant="outline" className={cn('shrink-0', PHONE_TAP)} onClick={() => setConfirm('prepare')}>
               <RefreshCw />
-              أعد الإعداد
+              أعد التجهيز
             </Button>
           </div>
         )}
         {employeesWithoutStructure > 0 && canManage && (!run || status === 'DRAFT') && (
           <p className="rounded-lg border border-warning-line bg-warning-soft px-3 py-2 text-[12.5px] text-warning-ink">
-            {arabicCount(employeesWithoutStructure, ['موظف نشط واحد', 'موظفان نشطان', 'موظفين نشطين', 'موظفاً نشطاً'])} بلا هيكل راتب لن{' '}
-            {employeesWithoutStructure === 1 ? 'يدخل' : employeesWithoutStructure === 2 ? 'يدخلا' : 'يدخلوا'} الكشف. حدّد{' '}
-            {employeesWithoutStructure === 1 ? 'هيكله' : 'هياكلهم'} من تبويب «هياكل الرواتب».
+            {arabicCount(employeesWithoutStructure, ['موظف نشط واحد', 'موظفان نشطان', 'موظفين نشطين', 'موظفاً نشطاً'])} بلا راتب محدد لن{' '}
+            {employeesWithoutStructure === 1 ? 'يدخل' : employeesWithoutStructure === 2 ? 'يدخلا' : 'يدخلوا'} الرواتب. حدّد{' '}
+            {employeesWithoutStructure === 1 ? 'راتبه' : 'رواتبهم'} من تبويب «رواتب الموظفين».
           </p>
         )}
         {run?.posted_at && run.journal_entry_id && (
@@ -414,26 +411,27 @@ export function PayrollRunPanel({
       ) : !run ? (
         <EmptyState
           icon={Users}
-          title={`لم يُعدّ كشف ${formatMonthKeyAr(month)} بعد`}
+          title={`لم تُجهَّز رواتب ${formatMonthKeyAr(month)} بعد`}
           description={
             employeeCount === 0
-              ? 'لا يوجد موظف بهيكل راتب. ابدأ بتحديد هياكل الرواتب.'
-              : `${arabicCount(employeeCount, ['موظف واحد جاهز', 'موظفان جاهزان', 'موظفين جاهزين', 'موظفاً جاهزاً'])} للكشف. سجّل المكافآت والخصومات واعتمدها أولاً، ثم أعدّ الكشف.`
+              ? 'لا يوجد موظف براتب محدد. حدّد رواتب الموظفين أولاً.'
+              : `${arabicCount(employeeCount, ['موظف واحد جاهز', 'موظفان جاهزان', 'موظفين جاهزين', 'موظفاً جاهزاً'])}. سجّل المكافآت والخصومات أولاً إن وُجدت، ثم جهّز الرواتب.`
           }
-          action={canManage && employeeCount > 0 ? { label: 'أعدّ كشف الشهر', onClick: () => setConfirm('prepare') } : undefined}
+          action={canManage && employeeCount > 0 ? { label: 'جهّز رواتب الشهر', onClick: () => setConfirm('prepare') } : undefined}
         />
       ) : (
         <>
-          <SectionHeading title="تفاصيل الكشف" description="الفرق الصغير تحت الصافي مقارنة بالشهر السابق." />
+          <SectionHeading title="رواتب الموظفين" description="الفرق الصغير تحت الصافي مقارنة بالشهر السابق." />
           <DataTable
             tableId="payroll-run-lines"
             caption={`كشف رواتب ${formatMonthKeyAr(month)} بحسب الموظف`}
             data={lines}
+            resetKey={month}
             columns={columns}
             getRowId={(l) => l.id}
             loading={isLoading}
             initialSorting={[{ id: 'employee', desc: false }]}
-            empty={<EmptyState icon={Users} title="الكشف فارغ" description="لا يوجد موظف نشط بهيكل راتب لهذا الشهر." />}
+            empty={<EmptyState icon={Users} title="لا رواتب في هذا الشهر" description="لا يوجد موظف نشط براتب محدد لهذا الشهر." />}
             renderMobileRow={(l) => (
               <div className="flex flex-col gap-2 p-3">
                 <div className="flex items-start justify-between gap-3">
@@ -489,12 +487,12 @@ export function PayrollRunPanel({
         open={reverseOpen}
         onOpenChange={setReverseOpen}
         title={`عكس ترحيل ${formatMonthKeyAr(month)}`}
-        description="يُعكس قيد الرواتب، وتعود أقساط السلف والحركات إلى حالتها، ويرجع الكشف مسودة. لا يُسمح بالعكس بعد صرف أي راتب من الكشف."
+        description="يُعكس قيد الرواتب، وتعود أقساط السلف والحركات إلى حالتها، وترجع الرواتب للمراجعة. لا يُسمح بالعكس بعد صرف أي راتب من الشهر."
         confirmLabel="اعكس الترحيل"
         onConfirm={async (reason) => {
           if (!run) return;
           await reverse.mutateAsync({ runId: run.id, reason });
-          toast.success('عُكس الترحيل', { description: 'الكشف الآن مسودة' });
+          toast.success('عُكس الترحيل', { description: 'عادت رواتب الشهر للمراجعة' });
         }}
       />
 

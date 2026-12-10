@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 
-const { buildPeriodReview } = await import('../src/lib/period-review.ts');
+const { buildPeriodReview, rentReceiptLinkGaps } = await import('../src/lib/period-review.ts');
 
 const tx = (id, extra = {}) => ({
   id, number: Number(id.slice(1)), kind: 'REVENUE', status: 'POSTED', amount: 100, method: 'CASH', reference: null,
@@ -70,6 +70,37 @@ check('draft journals, pending vouchers, missing cash count', () => {
   assert.equal(messy.vouchers.status, 'warn');
   assert.equal(messy['cash-count'].status, 'warn');
   assert.equal(messy['cash-count'].href, '/settings/cashbox-count');
+});
+
+check('a cheque keeps its number in cheque_number (as the entry form stores it): not flagged', () => {
+  const review = byKey(
+    buildPeriodReview({
+      transactions: [
+        tx('t20', { method: 'CHEQUE', cheque_number: '000123' }),
+        tx('t21', { method: 'CHEQUE', reference: 'CHQ-9' }),
+        tx('t22', { method: 'TRANSFER', cheque_number: 'TRX-7' }),
+        tx('t23', { method: 'CHEQUE', cheque_number: '   ' }),
+      ],
+      unlinkedReceipts: [], draftJournalCount: 0, pendingVoucherCount: 0, cashboxCountRuns: 1,
+    }),
+  );
+  assert.equal(review.reference.status, 'warn');
+  assert.match(review.reference.detail, /رقم 23/);
+  assert.doesNotMatch(review.reference.detail, /20|21|22/);
+});
+
+check('rent links: the same rule as the tenant account; a receipt with no journal entry is listed apart', () => {
+  const gaps = rentReceiptLinkGaps({
+    receipts: [tx('t30', { amount: 300.3 }), tx('t31', { amount: 500 }), tx('t32', { amount: 200 }), tx('t33', { amount: 90, status: 'VOIDED' }), tx('t34', { amount: 70, category: { code: 'REV-OTH' } })],
+    entries: [{ id: 'j30', source_id: 't30' }, { id: 'j31', source_id: 't31' }],
+    links: [{ journal_entry_id: 'j30', amount: 100.1 }, { journal_entry_id: 'j30', amount: 100.1 }, { journal_entry_id: 'j30', amount: 100.1 }, { journal_entry_id: 'j31', amount: 200 }],
+  });
+  assert.deepEqual(gaps.unlinkedReceipts, [{ transactionId: 't31', free: 300 }], '300.3 fully linked in thirds is not a gap');
+  assert.deepEqual(gaps.receiptsWithoutJournal, [{ transactionId: 't32', amount: 200 }]);
+  const review = byKey(buildPeriodReview({ transactions: [], ...gaps, draftJournalCount: 0, pendingVoucherCount: 0, cashboxCountRuns: 1 }));
+  assert.equal(review['rent-no-journal'].status, 'warn');
+  assert.match(review['rent-no-journal'].detail, /200/);
+  assert.equal(byKey(buildPeriodReview({ transactions: [], unlinkedReceipts: [], draftJournalCount: 0, pendingVoucherCount: 0, cashboxCountRuns: 1 }))['rent-no-journal'], undefined);
 });
 
 console.log(`\n${passed} checks passed`);

@@ -5,6 +5,8 @@
  * Built only from the cashbox ledger (get_cashbox_ledger), the same events that give each row its running
  * balance, so the day always adds up to the balance the ledger shows. Rows arrive newest first.
  */
+import { MONEY_EPSILON } from '@/lib/utils';
+
 export type DailyLedgerRow = {
   event_id: string;
   source_type: 'transaction' | 'cash_transfer' | 'journal';
@@ -69,7 +71,8 @@ export type DailyStatement = {
   allReconcile: boolean;
 };
 
-const EPS = 0.01;
+/** Money equality at the dirham (3 decimals): 0.01 would let a box nine dirhams out read as balanced. */
+const EPS = MONEY_EPSILON;
 const num = (v: unknown) => {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import React from 'react';
 import { Text, View } from '@react-pdf/renderer';
 import { ReportShell } from './ReportShell';
@@ -156,7 +155,7 @@ export function LedgerReportPDF({
         </View>
       </View>
 
-      <View style={[pdfReportTable.tableWrap, split ? CARD_OPEN_BOTTOM : null]}>
+      <View style={[pdfReportTable.tableWrap, split ? CARD_OPEN_BOTTOM : {}]}>
         <View style={pdfReportTable.tableHead} wrap={false} fixed>
           <Text style={[pdfReportTable.th, { width: W.balance }]}>{ar('الرصيد')}</Text>
           <Text style={[pdfReportTable.th, { width: W.credit }]}>{ar('دائن')}</Text>

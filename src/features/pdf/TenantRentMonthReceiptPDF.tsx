@@ -1,4 +1,3 @@
-// @ts-nocheck
 /**
  * واصل استلام إيجار — شهر واحد (كامل أو جزء من الإيجار)
  */
@@ -185,9 +184,9 @@ export function TenantRentMonthReceiptPDF({ receipt }: TenantRentMonthReceiptPdf
         <Text
           style={[
             s.statusTitle,
-            tone === 'partial' && { color: '#92400e' },
-            tone === 'paid' && { color: '#065f46' },
-            tone === 'unpaid' && { color: '#991b1b' },
+            tone === 'partial' ? { color: '#92400e' } : {},
+            tone === 'paid' ? { color: '#065f46' } : {},
+            tone === 'unpaid' ? { color: '#991b1b' } : {},
           ]}
         >
           {ar(receipt.status_label)}
@@ -212,7 +211,7 @@ export function TenantRentMonthReceiptPDF({ receipt }: TenantRentMonthReceiptPdf
         {receipt.phone ? (
           <View style={s.row}>
             <Text style={s.label}>{ar('الهاتف')}</Text>
-            <Text style={[s.value, pdfBase.phoneText]}>{receipt.phone}</Text>
+            <Text style={s.value}>{receipt.phone}</Text>
           </View>
         ) : null}
         <View style={s.row}>

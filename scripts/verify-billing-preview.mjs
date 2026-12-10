@@ -115,21 +115,22 @@ check('start and end dates: a lease must overlap the month', () => {
       lease(1, { start_date: '2026-11-01' }), // starts after the month
       lease(2, { start_date: '2026-10-31' }), // starts on its last day
       lease(3, { end_date: '2026-10-01' }), // ends on its first day
-      lease(4, { end_date: '2026-09-30' }), // ended before it
+      lease(4, { end_date: '2026-09-30' }), // ended before it, still ACTIVE: billed until it is ended
       lease(5, { end_date: null }), // open-ended
       lease(6, { start_date: null, end_date: '' }),
     ],
     [],
   );
-  assert.deepEqual(ids(p), ['c2', 'c3', 'c5', 'c6']);
-  assert.equal(p.total, 4);
+  assert.deepEqual(ids(p), ['c2', 'c3', 'c4', 'c5', 'c6']);
+  assert.equal(p.total, 5);
+  assert.equal(p.endedActive, 1);
 });
 
-check('an active lease that ended before the month is reported apart, not counted', () => {
+check('an active lease that ended before the month is still billed (the owner\'s rule) and named apart', () => {
   const p = run([lease(1), lease(2, { end_date: '2026-06-30' }), lease(3, { end_date: '2025-12-31' })], []);
-  assert.equal(p.total, 1);
+  assert.equal(p.total, 3);
   assert.equal(p.endedActive, 2);
-  assert.deepEqual(ids(p), ['c1']);
+  assert.deepEqual(ids(p), ['c1', 'c2', 'c3']);
 });
 
 check('charges of another month, another type or another day of the month do not count', () => {
@@ -381,9 +382,9 @@ check('what is left after a run, and the ended-lease warning, agree in number', 
   assert.equal(billingLeftLine(2), 'بقي عقدان دون مطالبة');
   assert.equal(billingLeftLine(3), 'بقي 3 عقود دون مطالبة');
   assert.equal(billingLeftLine(16), 'بقي 16 عقداً دون مطالبة');
-  assert.ok(billingEndedActiveNote(1).startsWith('عقد نشط انتهت مدته') && billingEndedActiveNote(1).includes('وليس'));
-  assert.ok(billingEndedActiveNote(2).startsWith('عقدان نشطان') && billingEndedActiveNote(2).includes('وليسا'));
-  assert.ok(billingEndedActiveNote(3).startsWith('3 عقود نشطة') && billingEndedActiveNote(3).includes('وليست'));
+  assert.ok(billingEndedActiveNote(1).startsWith('عقد نشط انتهت مدته') && billingEndedActiveNote(1).includes('ويُفوتر حتى يُنهى'));
+  assert.ok(billingEndedActiveNote(2).startsWith('عقدان نشطان') && billingEndedActiveNote(2).includes('ويُفوتران'));
+  assert.ok(billingEndedActiveNote(3).startsWith('3 عقود نشطة') && billingEndedActiveNote(3).includes('وتُفوتر'));
   assert.ok(billingEndedActiveNote(12).startsWith('12 عقداً نشطاً'));
 });
 
@@ -418,7 +419,7 @@ check('a leap day counts: a lease starting on 29 February belongs to February, n
   assert.equal(p('2024-01').total, 0);
   const ends = (month) => buildBillingPreview({ contracts: [lease(1, { start_date: '2023-01-01', end_date: '2024-02-29' })], charges: [], month, today: '2024-03-10' });
   assert.equal(ends('2024-02').total, 1);
-  assert.equal(ends('2024-03').total, 0);
+  assert.equal(ends('2024-03').total, 1); // still ACTIVE: billed until it is ended
   assert.equal(ends('2024-03').endedActive, 1);
 });
 

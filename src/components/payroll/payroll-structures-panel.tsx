@@ -93,7 +93,7 @@ export function PayrollStructuresPanel({
           row.original.current ? (
             <Amount value={structureTotal(row.original.current)} className="font-semibold" />
           ) : (
-            <Badge variant="warning">بلا هيكل</Badge>
+            <Badge variant="warning">بلا راتب</Badge>
           ),
       },
       {
@@ -133,13 +133,13 @@ export function PayrollStructuresPanel({
   return (
     <div className="flex flex-col gap-5">
       <SectionHeading
-        title="هياكل الرواتب"
-        description="الراتب الأساسي والبدلات لكل موظف. كل تعديل يسري من شهر محدد ويبقى ما قبله في السجل كما هو."
+        title="رواتب الموظفين"
+        description="الراتب الشهري لكل موظف (الأساسي والبدلات). كل تعديل يسري من شهر تختاره، وتبقى الأشهر السابقة كما هي."
         actions={
           canManage ? (
             <Button variant="outline" className={PHONE_TAP} onClick={() => setDialogFor(null)} disabled={employees.length === 0}>
               <Plus />
-              هيكل راتب
+              حدّد راتباً
             </Button>
           ) : null
         }
@@ -150,9 +150,9 @@ export function PayrollStructuresPanel({
           items={[
             { label: 'الموظفون النشطون', value: <span className="tabular-nums">{employees.length}</span> },
             {
-              label: 'بهيكل راتب',
+              label: 'براتب محدد',
               value: <span className="tabular-nums">{withStructure.length}</span>,
-              hint: employees.length > withStructure.length ? `${arabicCount(employees.length - withStructure.length, ['موظف واحد', 'موظفان', 'موظفين', 'موظفاً'])} بلا هيكل` : 'الكل جاهز للكشف',
+              hint: employees.length > withStructure.length ? `${arabicCount(employees.length - withStructure.length, ['موظف واحد', 'موظفان', 'موظفين', 'موظفاً'])} بلا راتب محدد` : 'الكل جاهز لرواتب الشهر',
             },
             { label: 'تكلفة الرواتب الشهرية', value: <Amount value={monthlyTotal} />, emphasis: true },
           ]}
@@ -161,7 +161,7 @@ export function PayrollStructuresPanel({
 
       <DataTable
         tableId="payroll-structures"
-        caption="هياكل رواتب الموظفين"
+        caption="الرواتب الشهرية للموظفين"
         data={rows}
         columns={columns}
         getRowId={(r) => r.employee.id}
@@ -181,7 +181,7 @@ export function PayrollStructuresPanel({
               <span className="truncate text-[11.5px] text-muted-foreground">{r.employee.job_title ?? '—'}</span>
             </div>
             <div className="flex items-center gap-2">
-              {r.current ? <Amount value={structureTotal(r.current)} /> : <Badge variant="warning">بلا هيكل</Badge>}
+              {r.current ? <Amount value={structureTotal(r.current)} /> : <Badge variant="warning">بلا راتب</Badge>}
               {canManage && (
                 <Button size="icon-sm" variant="ghost" className="max-sm:size-11" onClick={() => setDialogFor(r.employee.id)} aria-label={`تعديل راتب ${r.employee.name}`}>
                   <Pencil />
