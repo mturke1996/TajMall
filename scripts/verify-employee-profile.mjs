@@ -584,4 +584,18 @@ check('an employee whose service ended is listed with the inactive ones, not the
   assert.equal(P.directoryStats(rows).headcount, 0);
 });
 
+check('a timestamp is the day it is in Libya, whatever the device time zone', () => {
+  const prev = process.env.TZ;
+  process.env.TZ = 'America/New_York';
+  try {
+    assert.equal(P.localDayOf('2026-10-15T23:30:00Z'), '2026-10-16', '01:30 on the 16th in Tripoli');
+    assert.equal(P.localDayOf('2026-10-15T21:30:00Z'), '2026-10-15');
+    assert.equal(P.localDayOf('2026-10-15'), '2026-10-15');
+    assert.equal(P.localDayOf(null), '');
+  } finally {
+    if (prev === undefined) delete process.env.TZ;
+    else process.env.TZ = prev;
+  }
+});
+
 console.log(`\n${passed} checks passed`);

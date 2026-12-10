@@ -785,4 +785,24 @@ function line(partial) {
   );
 }
 
+// --- Case: one order for the summary rows, whatever order the lines arrive in ---
+{
+  const journals = new Map([['j9', journal('j9', 909, '2026-07-09', 'x')]]);
+  const raw = [
+    line({ journal_id: 'j9', category_id: 'rev', debit: 0, credit: 300, category_code: '4100', category_name: 'إيراد', category_type: 'REVENUE' }),
+    line({ journal_id: 'j9', category_id: 'cash', cashbox_id: 'b2', cashbox_name_ar: 'مصرف الوحدة', debit: 100, credit: 0, category_code: '1100', category_name: 'نقدية', category_type: 'ASSET' }),
+    line({ journal_id: 'j9', category_id: 'cash', cashbox_id: 'b1', cashbox_name_ar: 'الخزينة', debit: 100, credit: 0, category_code: '1100', category_name: 'نقدية', category_type: 'ASSET' }),
+    line({ journal_id: 'j9', category_id: 'cash', cashbox_id: null, debit: 100, credit: 0, category_code: '1100', category_name: 'نقدية', category_type: 'ASSET' }),
+    line({ journal_id: 'j9', category_id: 'bank', cashbox_id: 'b3', cashbox_name_ar: 'أ', debit: 0.1, credit: 0, category_code: '1200', category_name: 'مصارف', category_type: 'ASSET' }),
+    line({ journal_id: 'j9', category_id: 'bank', cashbox_id: 'b3', cashbox_name_ar: 'أ', debit: 0.2, credit: 0, category_code: '1200', category_name: 'مصارف', category_type: 'ASSET' }),
+  ];
+  const keyOf = (rows) => rows.map((r) => `${r.category_id}:${r.cashbox_id ?? '-'}`);
+  const forward = keyOf(aggregatePeriodJournalLines(raw, journals));
+  const backward = keyOf(aggregatePeriodJournalLines([...raw].reverse(), journals));
+  assert.deepEqual(forward, backward, 'the order does not depend on the input order');
+  assert.deepEqual(forward, ['cash:-', 'cash:b1', 'cash:b2', 'bank:b3', 'rev:-'], 'account row first, then its cashboxes by name');
+  const bank = aggregatePeriodJournalLines(raw, journals).find((r) => r.category_id === 'bank');
+  assert.equal(bank.debit, 0.3, 'thousandths add up exactly');
+}
+
 console.log('OK — professional double-entry period journal checks passed');

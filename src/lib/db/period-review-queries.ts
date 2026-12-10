@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { fetchAllPages, fetchInChunks } from '@/lib/db/fetch-all';
-import { buildPeriodReview, type ReviewTx } from '@/lib/period-review';
+import { buildPeriodReview, rentReceiptLinkGaps, type ReviewTx } from '@/lib/period-review';
 
 type Rows<T> = PromiseLike<{ data: T[] | null; error: unknown }>;
 
@@ -20,7 +20,7 @@ export function usePeriodReview(startDate: string, endDate: string, enabled: boo
         (from, to) =>
           supabase
             .from('transactions')
-            .select('id, number, kind, status, amount, method, reference, description, contact_id, category_id, tx_date, category:categories(code)')
+            .select('id, number, kind, status, amount, method, reference, cheque_number, description, contact_id, category_id, tx_date, category:categories(code)')
             .gte('tx_date', startDate)
             .lte('tx_date', endDate)
             .order('tx_date')
@@ -48,16 +48,8 @@ export function usePeriodReview(startDate: string, endDate: string, enabled: boo
             .select('journal_entry_id, amount')
             .in('journal_entry_id', chunk) as unknown as Rows<{ journal_entry_id: string; amount: number | string }>,
       );
-      const linkedByEntry = new Map<string, number>();
-      for (const l of links) linkedByEntry.set(l.journal_entry_id, (linkedByEntry.get(l.journal_entry_id) ?? 0) + (Number(l.amount) || 0));
-      const entryByReceipt = new Map(entries.map((e) => [e.source_id, e.id]));
-      const unlinkedReceipts = receipts
-        .map((r) => {
-          const entry = entryByReceipt.get(r.id);
-          const free = Math.round(((Number(r.amount) || 0) - (entry ? linkedByEntry.get(entry) ?? 0 : 0)) * 1000) / 1000;
-          return { transactionId: r.id, free };
-        })
-        .filter((r) => r.free > 0.0005);
+      // the same rule as the tenant account's unlinked receipts; a receipt without any journal entry is listed apart
+      const { unlinkedReceipts, receiptsWithoutJournal } = rentReceiptLinkGaps({ receipts, entries, links });
 
       const [drafts, vouchers, counts] = await Promise.all([
         supabase
@@ -83,6 +75,7 @@ export function usePeriodReview(startDate: string, endDate: string, enabled: boo
       return buildPeriodReview({
         transactions,
         unlinkedReceipts,
+        receiptsWithoutJournal,
         draftJournalCount: drafts.count ?? 0,
         pendingVoucherCount: vouchers.count ?? 0,
         cashboxCountRuns: counts.count ?? 0,

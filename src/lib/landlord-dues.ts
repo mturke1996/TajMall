@@ -390,10 +390,17 @@ export function landlordDueHeadline(row: Pick<LandlordDue, 'status' | 'idleReaso
   }
 }
 
-/** The unpaid earlier months by name; many months are counted and the oldest named. Null when there are none. */
+/**
+ * The unpaid earlier months by name; many months are counted and the oldest named. Null when there are none.
+ * When the months fall in more than one year ("ديسمبر وفبراير" could be either way round), each name carries its
+ * year: "ديسمبر 2025 ويناير 2026".
+ */
 export function landlordArrearsText(row: Pick<LandlordDue, 'arrears'>): string | null {
-  const names = row.arrears.months.map((m) => m.monthNameAr);
-  if (names.length === 0) return null;
+  const months = row.arrears.months;
+  if (months.length === 0) return null;
+  const yearOf = (m: LandlordOwedMonth) => (Number.isInteger(m.year) && m.year > 0 ? m.year : Number(String(m.monthKey).slice(0, 4)));
+  const spansYears = new Set(months.map(yearOf)).size > 1;
+  const names = months.map((m) => (spansYears ? `${m.monthNameAr} ${yearOf(m)}` : m.monthNameAr));
   if (names.length === 1) return names[0];
   if (names.length <= 3) return `${names.slice(0, -1).join('، ')} و${names[names.length - 1]}`;
   return `${LANDLORD_DUES_MONTHS(names.length)} منذ ${names[0]}`;

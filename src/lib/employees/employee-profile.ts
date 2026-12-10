@@ -8,6 +8,7 @@
  * read the same way, so a screen never depends on which of the two a row carries.
  */
 import { matchesSearch } from '../arabic-search';
+import { MONEY_EPSILON, libyaDateParts } from '../utils';
 import {
   annualLine,
   checkAnnualBalance,
@@ -32,7 +33,7 @@ import {
 } from '../leave';
 import type { PayrollAdjustment, PayrollAdvance, PayrollRunLine, PayrollSalaryStructure } from '../db/payroll-queries';
 
-const EPS = 0.0005;
+const EPS = MONEY_EPSILON;
 const num = (v: unknown): number => {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
@@ -66,13 +67,17 @@ export function shiftMonthKey(month: string, delta: number): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
-/** A local calendar day from a date or a timestamp ("2026-10-15T23:30:00Z" is already 16 October in Libya). */
+/**
+ * The calendar day in Libya of a date or a timestamp ("2026-10-15T23:30:00Z" is already 16 October in Libya),
+ * whatever time zone the device is set to. A plain "YYYY-MM-DD" is already a day and is returned as it is.
+ */
 export function localDayOf(value: string | null | undefined): string {
   if (!value) return '';
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : '';
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const { year, month, day } = libyaDateParts(d);
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
 // ── Salary structure ────────────────────────────────────────────────────────

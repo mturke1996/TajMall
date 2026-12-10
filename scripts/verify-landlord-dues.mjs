@@ -813,4 +813,13 @@ check('profile and house rule: reconciled entries count as money, drafts and voi
   assert.equal(counted.isCountedTransaction({ status: null }), false);
 });
 
+check('arrears that run across a new year name each month with its year', () => {
+  const m = (key) => ({ monthKey: key, monthNameAr: roles.landlordMonthName(Number(key.slice(5, 7))), year: Number(key.slice(0, 4)), due: 1, paid: 0, remaining: 1, remainingKnown: true, estimated: false });
+  const rowOf = (...keys) => ({ arrears: { amount: keys.length, months: keys.map(m) } });
+  assert.equal(landlordArrearsText(rowOf('2025-12', '2026-01')), 'ديسمبر 2025 ويناير 2026');
+  assert.equal(landlordArrearsText(rowOf('2025-11', '2025-12', '2026-01')), 'نوفمبر 2025، ديسمبر 2025 ويناير 2026');
+  assert.equal(landlordArrearsText(rowOf('2025-10', '2025-11', '2025-12', '2026-01')), '4 أشهر منذ أكتوبر 2025');
+  assert.equal(landlordArrearsText(rowOf('2026-01', '2026-02')), 'يناير وفبراير', 'one year: names alone, as before');
+});
+
 console.log(`\n✓ verify-landlord-dues: ${passed} checks passed`);

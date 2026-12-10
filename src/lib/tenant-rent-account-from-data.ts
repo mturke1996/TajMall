@@ -4,13 +4,16 @@
  * the same number wherever it appears.
  */
 import { buildMergedTenantRentCalendar } from '@/lib/rent-calendar-from-charges';
-import { deriveTenantRentYears } from '@/lib/rent-calendar-years';
+import { contiguousRentYears, deriveTenantRentYears } from '@/lib/rent-calendar-years';
 import { resolveRentAmount, type RentPricing } from '@/lib/rent-allocation';
 import { buildTenantRentAccount, tenantClaimEnd } from '@/lib/tenant-rent-account';
-import { currentMonthKey, currentYear } from '@/lib/rent-months';
+import { currentMonthKey } from '@/lib/rent-months';
 import type { TenantChargeWithRelations } from '@/lib/db/types';
 
-/** Every year with a charge or a lease start, plus each year from the claim start to now. Newest first. */
+/**
+ * Every year from the earliest charge, lease start or claim start up to now (or a later charge), with no year
+ * missing in between, so no owed month is left out of the account. Newest first.
+ */
 export function tenantRentYears(
   charges: TenantChargeWithRelations[],
   contractStartYear: number | null | undefined,
@@ -18,11 +21,7 @@ export function tenantRentYears(
 ): number[] {
   const ys = deriveTenantRentYears(charges, contractStartYear);
   const claimYear = claimStart ? Number(claimStart.slice(0, 4)) : NaN;
-  // every year from the claim start up to now, so no owed month is left out of the account
-  if (Number.isFinite(claimYear) && claimYear > 1990) {
-    for (let y = claimYear; y <= currentYear(); y++) if (!ys.includes(y)) ys.push(y);
-  }
-  return ys.sort((a, b) => b - a);
+  return contiguousRentYears(Number.isFinite(claimYear) ? [...ys, claimYear] : ys);
 }
 
 export function buildTenantRentAccountFromData(input: {

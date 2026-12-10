@@ -9,10 +9,10 @@
  */
 import type { ContractExpiry } from '@/lib/contract-expiry';
 import type { MallOccupancy } from '@/lib/mall-occupancy';
-import { formatMonthKeyAr } from '@/lib/utils';
+import { MONEY_EPSILON, formatMonthKeyAr } from '@/lib/utils';
 
 const COUNTED = new Set(['POSTED', 'RECONCILED']);
-const EPS = 0.0005;
+const EPS = MONEY_EPSILON;
 const TOP_CATEGORIES = 8;
 const TOP_DEBTORS = 10;
 export const OTHER_KEY = '__other';
@@ -344,7 +344,7 @@ function cashboxOf(box: ReportCashbox, start: string, end: string): CashboxMonth
     outflow: round3(outflow),
     transfersNet: round3(transfers),
     closing: round3(closing),
-    reconciles: Math.abs(opening + inflow - outflow + transfers - closing) < 0.01,
+    reconciles: Math.abs(opening + inflow - outflow + transfers - closing) < EPS,
   };
 }
 

@@ -15,6 +15,7 @@
  * (it would be skipped and the money left unlinked), money left over after the last month (recorded
  * as revenue but linked to no month), or a month with no price (no charge can be created for it).
  */
+import { MONEY_EPSILON } from './utils';
 
 export type RentPriceBandInput = { from_month: string; to_month: string; amount: number | string };
 
@@ -75,7 +76,7 @@ export type RentAllocation = {
 
 /** Libyan dinar amounts carry three decimals (1 LYD = 1000 dirhams). */
 export const roundLyd = (n: number) => Math.round(n * 1000) / 1000;
-const EPS = 0.0005;
+const EPS = MONEY_EPSILON;
 const num = (v: unknown) => {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;

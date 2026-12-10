@@ -1,4 +1,5 @@
 import { formatMonthLabelAr, monthNameAr, monthKey } from '@/lib/rent-months';
+import { libyaDateParts } from '@/lib/utils';
 
 export type ReportPeriodMode = 'month' | 'year';
 
@@ -24,11 +25,12 @@ const AR_MONTHS = [
   'ديسمبر',
 ] as const;
 
+/** This month in Libya, whatever time zone the device or the server is set to. */
 export function currentReportPeriod(): ReportPeriod {
-  const now = new Date();
+  const now = libyaDateParts();
   return {
-    year: now.getFullYear(),
-    month: now.getMonth() + 1,
+    year: now.year,
+    month: now.month,
     mode: 'month',
   };
 }
@@ -36,12 +38,13 @@ export function currentReportPeriod(): ReportPeriod {
 export function parseReportPeriod(
   searchParams: URLSearchParams | { get(name: string): string | null },
 ): ReportPeriod {
-  const now = new Date();
+  // "now" is the Libyan calendar: a server in UTC is still on yesterday between 00:00 and 02:00 in Tripoli
+  const now = libyaDateParts();
   const yearRaw = Number(searchParams.get('year'));
   const year =
-    Number.isFinite(yearRaw) && yearRaw >= 2000 && yearRaw <= 2100
+    Number.isInteger(yearRaw) && yearRaw >= 2000 && yearRaw <= 2100
       ? yearRaw
-      : now.getFullYear();
+      : now.year;
 
   const modeRaw = searchParams.get('mode');
   const monthRaw = searchParams.get('month');
@@ -51,13 +54,13 @@ export function parseReportPeriod(
   }
 
   const monthNum = Number(monthRaw);
-  if (Number.isFinite(monthNum) && monthNum >= 1 && monthNum <= 12) {
+  if (Number.isInteger(monthNum) && monthNum >= 1 && monthNum <= 12) {
     return { year, month: monthNum, mode: 'month' };
   }
 
   // افتراضي: الشهر الحالي إن كانت السنة الحالية، وإلا يناير
-  if (year === now.getFullYear()) {
-    return { year, month: now.getMonth() + 1, mode: 'month' };
+  if (year === now.year) {
+    return { year, month: now.month, mode: 'month' };
   }
   return { year, month: 1, mode: 'month' };
 }

@@ -157,4 +157,13 @@ check('the WhatsApp summary names each box and the totals, and warns when the sh
   assert.match(buildShareLink('مرحبا'), /^https:\/\/wa\.me\/\?text=%D9%85/);
 });
 
+check('the day reconciles only to the dirham: a box 0.009 out is flagged, 0.1 + 0.2 = 0.3 is not', () => {
+  const box = (rows, current) => ({ id: 'b9', name_ar: 'خزينة', kind: 'CASH', active: true, opening_balance: 0, current_balance: current, rows });
+  const off = buildDailyStatement({ date: TODAY, today: TODAY, cashboxes: [box([row('x1', TODAY, 1000, 1000)], 1000.009)] });
+  assert.equal(off.boxes[0].matchesCurrent, false, 'nine dirhams between the sheet and the box');
+  const fine = buildDailyStatement({ date: TODAY, today: TODAY, cashboxes: [box([row('x2', TODAY, 0.2, 0.3), row('x1', TODAY, 0.1, 0.1)], 0.3)] });
+  assert.equal(fine.boxes[0].reconciles, true);
+  assert.equal(fine.boxes[0].matchesCurrent, true);
+});
+
 console.log(`\n${passed} checks passed`);

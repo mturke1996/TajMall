@@ -10,6 +10,7 @@ import {
   filterTenantsByStatusAndSearch,
   getPeriodMonthKeys,
 } from '../src/lib/tenant-rent-period.ts';
+import { tenantOwed } from '../src/lib/tenant-collection.ts';
 
 function row(id, rent, amount, paid, status, journals = 2) {
   return {
@@ -78,6 +79,33 @@ assert(getPeriodMonthKeys({ mode: 'year', year: 2026 }).length === 12, 'year 12 
   assert(tenantPeriodExpectedRent(t) === 1500, 'quarter expected');
   assert(tenantPeriodPaid(t) === 750, 'quarter paid');
   assert(t.current_month_status === 'paid_partial', 'quarter status');
+}
+
+// 5) a month paid twice over does not hide an unpaid month: the status and the amount owed come from the months
+{
+  const months = ['2026-01', '2026-02'];
+  const map = new Map([
+    ['2026-01', [row('d', 1000, '1000', 2000, 'paid_full')]],
+    ['2026-02', [row('d', 1000, '1000', 0, 'unpaid')]],
+  ]);
+  const [t] = aggregateTenantSummariesForPeriod(map, months);
+  assert(t.current_month_status === 'paid_partial', `overpaid January must not settle February: ${t.current_month_status}`);
+  assert(tenantPeriodExpectedRent(t) === 2000, 'expected 2000');
+  assert(tenantPeriodPaid(t) === 1000, `paid toward the period is capped per month: ${tenantPeriodPaid(t)}`);
+  assert(tenantOwed(t) === 1000, `owes February: ${tenantOwed(t)}`);
+}
+
+// 6) nothing paid in any month: unpaid; every month paid (thousandths exact): paid_full; exempt only: exempt
+{
+  const months = ['2026-01', '2026-02'];
+  const unpaid = aggregateTenantSummariesForPeriod(new Map([['2026-01', [row('e', 500, '500', 0, 'unpaid')]], ['2026-02', [row('e', 500, '500', 0, 'unpaid')]]]), months)[0];
+  assert(unpaid.current_month_status === 'unpaid' && tenantOwed(unpaid) === 1000, 'all unpaid');
+  const paid = aggregateTenantSummariesForPeriod(new Map([['2026-01', [row('f', 300.3, '300.3', 300.3, 'paid_full')]], ['2026-02', [row('f', 300.3, '300.3', 300.3, 'paid_full')]]]), months)[0];
+  assert(paid.current_month_status === 'paid_full' && tenantPeriodPaid(paid) === 600.6 && tenantOwed(paid) === 0, 'all paid');
+  const exempt = aggregateTenantSummariesForPeriod(new Map([['2026-01', [row('g', 500, '500', 0, 'exempt')]], ['2026-02', [row('g', 500, '500', 0, 'exempt')]]]), months)[0];
+  assert(exempt.current_month_status === 'exempt', 'exempt');
+  const mixed = aggregateTenantSummariesForPeriod(new Map([['2026-01', [row('h', 500, '500', 0, 'exempt')]], ['2026-02', [row('h', 500, '500', 500, 'paid_full')]]]), months)[0];
+  assert(mixed.current_month_status === 'paid_full' && tenantPeriodExpectedRent(mixed) === 500, 'exempt month left out');
 }
 
 console.log('✓ verify-tenant-rent-period: all checks passed');

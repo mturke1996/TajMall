@@ -4,7 +4,19 @@ import {
   currentMonthNameAr,
   formatRentMonthPartialProgress,
 } from '@/lib/rent-months';
-import { formatMoney } from '@/lib/utils';
+import { MONEY_EPSILON, formatMoney, roundMoney } from '@/lib/utils';
+
+/**
+ * The share of a month's rent paid, as a whole percent for a badge. Rounded down and never 100 until the month
+ * is fully paid (99.6% must not read as 100% on a "partial" badge), and at least 1 once anything is paid
+ * (0.2% must not read as nothing paid).
+ */
+export function rentPercentPaid(paid: number, amount: number): number {
+  if (!(amount > 0)) return paid > MONEY_EPSILON ? 100 : 0;
+  if (paid + MONEY_EPSILON >= amount) return 100;
+  if (!(paid > MONEY_EPSILON)) return 0;
+  return Math.min(99, Math.max(1, Math.floor((paid / amount) * 100)));
+}
 
 export type TenantMonthTone = 'emerald' | 'amber' | 'rose' | 'neutral';
 
@@ -41,9 +53,8 @@ export function getTenantCurrentMonthPresentation(
     monthlyRentFallback ||
     0;
   const paid = Number(rent.current_month_paid) || 0;
-  const remaining = Math.max(0, amount - paid);
-  const percentPaid =
-    amount > 0 ? Math.min(100, Math.round((paid / amount) * 100)) : paid > 0 ? 100 : 0;
+  const remaining = Math.max(0, roundMoney(amount - paid));
+  const percentPaid = rentPercentPaid(paid, amount);
   const monthName = currentMonthNameAr();
   const progressLabel = formatRentMonthPartialProgress(paid, amount);
 

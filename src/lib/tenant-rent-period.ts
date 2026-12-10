@@ -7,6 +7,7 @@ import {
   yearMonthsAll,
 } from '@/lib/rent-months';
 import type { TenantRentSummary } from '@/lib/db/queries';
+import { MONEY_EPSILON, roundMoney } from '@/lib/utils';
 import {
   resolveStatusFilterKeys,
   statusMatchesFilter,
@@ -137,84 +138,79 @@ export function availableYears(anchor = currentYear()): number[] {
     .sort((a, b) => a - b);
 }
 
-function computeAggregatedStatus(
-  monthlyRent: number,
-  totalExpected: number,
-  totalPaid: number,
-): TenantRentStatusKey {
-  // the expected amount already reflects price schedules and leases; the contact's own rent may be 0
-  void monthlyRent;
-  if (totalExpected <= 0) return 'no_rent_set';
-  if (totalPaid >= totalExpected) return 'paid_full';
-  if (totalPaid > 0) return 'paid_partial';
-  return 'unpaid';
-}
-
 function isExemptSummaryRow(row: TenantRentSummary): boolean {
   return row.current_month_status === 'exempt';
 }
 
 function monthExpected(row: TenantRentSummary): number {
   if (isExemptSummaryRow(row)) return 0;
-  return Number(row.current_month_amount) || Number(row.monthly_rent) || 0;
+  return roundMoney(Number(row.current_month_amount) || Number(row.monthly_rent) || 0);
 }
 
 function monthPaid(row: TenantRentSummary): number {
   if (isExemptSummaryRow(row)) return 0;
-  return Number(row.current_month_paid) || 0;
+  return roundMoney(Math.max(Number(row.current_month_paid) || 0, 0));
 }
 
-/** دمج ملخصات أشهر متعددة لمستأجر واحد (يستبعد أشهر بدون مطالبة) */
+/** What one tenant's months in the period add up to, month by month. */
+type PeriodTally = {
+  expected: number;
+  /** paid toward the period's months, each month capped at its rent (a surplus in one month does not settle another) */
+  paid: number;
+  /** months with rent due that are fully paid / not fully paid */
+  full: number;
+  short: number;
+  /** months not exempt but with no rent set */
+  noRent: number;
+};
+
+/**
+ * The period's status from its months, not from its totals: one month paid twice over and the next not paid at
+ * all is a period with an unpaid month (paid_partial), not a paid one. Months with no rent set and exempt months
+ * are left out unless the period has nothing else.
+ */
+function statusOfTally(t: PeriodTally): TenantRentStatusKey {
+  if (t.full + t.short === 0) return t.noRent > 0 ? 'no_rent_set' : 'exempt';
+  if (t.short === 0) return 'paid_full';
+  return t.paid > MONEY_EPSILON ? 'paid_partial' : 'unpaid';
+}
+
+/**
+ * دمج ملخصات أشهر متعددة لمستأجر واحد (يستبعد أشهر بدون مطالبة).
+ * The amount paid shown for the period is what was paid toward its months, each month capped at its own rent,
+ * so "due − paid" (tenantOwed) is exactly the sum of the months' shortfalls and agrees with the status.
+ */
 export function aggregateTenantSummariesForPeriod(
   rowsByMonth: Map<string, TenantRentSummary[]>,
   monthKeys: string[],
 ): TenantRentSummary[] {
   const byId = new Map<string, TenantRentSummary>();
-  const billableMonthCount = new Map<string, number>();
+  const tallies = new Map<string, PeriodTally>();
 
   for (const mk of monthKeys) {
     for (const row of rowsByMonth.get(mk) ?? []) {
       const exempt = isExemptSummaryRow(row);
       const expected = monthExpected(row);
       const paid = monthPaid(row);
-      const existing = byId.get(row.id);
-
-      if (!existing) {
-        byId.set(row.id, {
-          ...row,
-          current_month_key: monthKeys.join(','),
-          current_month_amount: String(expected),
-          current_month_paid: String(paid),
-          current_month_status: exempt
-            ? 'exempt'
-            : computeAggregatedStatus(
-                Number(row.monthly_rent) || 0,
-                expected,
-                paid,
-              ),
-        });
-        billableMonthCount.set(row.id, exempt ? 0 : 1);
-        continue;
+      const tally = tallies.get(row.id) ?? { expected: 0, paid: 0, full: 0, short: 0, noRent: 0 };
+      if (!exempt) {
+        if (expected > MONEY_EPSILON) {
+          tally.expected = roundMoney(tally.expected + expected);
+          tally.paid = roundMoney(tally.paid + Math.min(paid, expected));
+          if (paid + MONEY_EPSILON >= expected) tally.full += 1;
+          else tally.short += 1;
+        } else {
+          tally.noRent += 1;
+        }
       }
-
-      const totalExpected = Number(existing.current_month_amount) + expected;
-      const totalPaid = Number(existing.current_month_paid) + paid;
-      const billable = (billableMonthCount.get(row.id) ?? 0) + (exempt ? 0 : 1);
-      billableMonthCount.set(row.id, billable);
+      tallies.set(row.id, tally);
 
       byId.set(row.id, {
-        ...existing,
-        current_month_amount: String(totalExpected),
-        current_month_paid: String(totalPaid),
+        ...(byId.get(row.id) ?? row),
         current_month_key: monthKeys.join(','),
-        current_month_status:
-          billable === 0
-            ? 'exempt'
-            : computeAggregatedStatus(
-                Number(existing.monthly_rent) || 0,
-                totalExpected,
-                totalPaid,
-              ),
+        current_month_amount: String(tally.expected),
+        current_month_paid: String(tally.paid),
+        current_month_status: statusOfTally(tally),
       });
     }
   }
