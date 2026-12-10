@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ElementType } from 'react';
 import Link from 'next/link';
-import { Banknote, CalendarDays, CalendarPlus, CircleMinus, CirclePlus, HandCoins, Plus, Search, TrendingUp, Users, Wallet } from 'lucide-react';
+import { Banknote, CalendarDays, CalendarPlus, HandCoins, Plus, Scale, Search, TrendingUp, Users, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -20,7 +20,7 @@ import {
 } from '@/lib/employees/employee-profile';
 import { leaveTypeLabel, weekdayLabel } from '@/lib/leave';
 import { NEEDS_DB_UPDATE } from '@/lib/user-messages';
-import { arabicCount, cn, formatDate, formatMoney } from '@/lib/utils';
+import { arabicCount, cn, formatDate, formatMoney, formatMonthKeyAr } from '@/lib/utils';
 
 /** "الأحد 25 أكتوبر": the day an employee is back, without the year. */
 function shortDay(iso: string): string {
@@ -36,7 +36,7 @@ export type DirectorySources = Record<'leave' | 'advances' | 'due' | 'pending', 
   paid?: DirectorySource;
 };
 
-export type RowAction = 'bonus' | 'deduction' | 'leave' | 'advance' | 'pay';
+export type RowAction = 'bonus' | 'leave' | 'advance' | 'pay';
 
 export type EmployeesDirectoryProps = {
   rows: DirectoryRow[];
@@ -59,15 +59,14 @@ const FILTERS: Array<{ key: DirectoryFilter | 'all'; label: string }> = [
   { key: 'due', label: 'مستحق الصرف' },
   { key: 'advance', label: 'عليهم سلف' },
   { key: 'pending', label: 'بانتظار الاعتماد' },
-  { key: 'inactive', label: 'غير نشط' },
+  { key: 'inactive', label: 'انتهت خدمتهم' },
 ];
 
 const ACTIONS: Array<{ key: RowAction; label: string; icon: ElementType; ink: string; manage: boolean }> = [
-  { key: 'bonus', label: 'مكافأة', icon: CirclePlus, ink: 'text-success-ink', manage: true },
-  { key: 'deduction', label: 'خصم', icon: CircleMinus, ink: 'text-danger-ink', manage: true },
-  { key: 'leave', label: 'إجازة', icon: CalendarPlus, ink: 'text-info-ink', manage: true },
+  { key: 'pay', label: 'صرف راتب', icon: Banknote, ink: 'text-foreground', manage: false },
   { key: 'advance', label: 'سلفة', icon: HandCoins, ink: 'text-warning-ink', manage: true },
-  { key: 'pay', label: 'سداد راتب', icon: Banknote, ink: 'text-foreground', manage: false },
+  { key: 'leave', label: 'إجازة', icon: CalendarPlus, ink: 'text-info-ink', manage: true },
+  { key: 'bonus', label: 'مكافأة أو خصم', icon: Scale, ink: 'text-success-ink', manage: true },
 ];
 
 const NO_FIGURE = '—';
@@ -104,10 +103,10 @@ function RowChips({ row, sources }: { row: DirectoryRow; sources: DirectorySourc
 
 function Fact({ label, children, hint }: { label: string; children: React.ReactNode; hint?: React.ReactNode }) {
   return (
-    <div className="min-w-0 bg-card px-4 py-3">
-      <dt className="text-[12px] text-ink-mute">{label}</dt>
+    <div className="min-w-0 bg-card px-3 py-3 sm:px-4">
+      <dt className="truncate text-[12px] text-ink-mute">{label}</dt>
       <dd className="mt-0.5 min-w-0">
-        <span className="block truncate text-[15px] font-semibold tabular-nums">{children}</span>
+        <span className="block truncate text-[14px] font-semibold tabular-nums">{children}</span>
         {hint && <span className="mt-0.5 block truncate text-[12px] text-ink-mute">{hint}</span>}
       </dd>
     </div>
@@ -140,23 +139,13 @@ function EmployeeCard({
   const subtitle = [row.jobTitle, row.department].filter(Boolean).join(' · ');
 
   const actions = ACTIONS.filter((a) => (a.manage ? canManage : canPay))
-    // the payroll actions need payroll, leave needs leave; a salary can always be recorded as an expense
-    .filter((a) => (a.key === 'leave' ? leaveOn : a.key === 'pay' ? true : payrollOn))
+    // salaries, advances and bonuses go through payroll, leave through leave: a database without one hides its actions
+    .filter((a) => (a.key === 'leave' ? leaveOn : payrollOn))
     .map((a) => {
-      let disabled = !active;
-      let title: string | undefined = !active ? 'الملف غير نشط' : undefined;
-      if (a.key === 'pay' && active) {
-        if (payrollOn && dueKnown && !row.dueLineId) {
-          disabled = true;
-          title = 'لا راتب مستحق: يُصرف الراتب بعد ترحيل كشف الشهر';
-        } else if (payrollOn && !dueKnown) {
-          disabled = true;
-          title = 'تعذّر تحميل المستحقات';
-        } else if (!payrollOn && row.salary <= 0) {
-          disabled = true;
-          title = 'حدّد الراتب في ملف الموظف أولاً';
-        }
-      }
+      // a file that is closed still gets what it is owed, and nothing new
+      const owedAfterLeaving = a.key === 'pay' && dueKnown && row.dueNow > 0;
+      const disabled = !active && !owedAfterLeaving;
+      const title = disabled ? 'انتهت خدمة الموظف' : undefined;
       return { ...a, disabled, title };
     });
 
@@ -180,15 +169,20 @@ function EmployeeCard({
 
       <RowChips row={row} sources={sources} />
 
-      <dl className="mt-auto grid grid-cols-2 gap-px border-t border-border bg-border">
+      <dl className={cn('mt-auto grid gap-px border-t border-border bg-border', showDue ? 'grid-cols-3' : 'grid-cols-2')}>
         <Fact label="الراتب الشهري">{row.salary > 0 ? formatMoney(row.salary, 'LYD') : <span className="font-normal text-ink-mute">لم يُحدَّد</span>}</Fact>
         {showDue ? (
-          <Fact
-            label="المستحق الآن"
-            hint={dueKnown && row.dueNow > 0 ? `لم يُصرف راتب ${arabicCount(row.dueMonths, ['شهر', 'شهرين', 'أشهر', 'شهراً'])}` : undefined}
-          >
-            {!dueKnown ? NO_FIGURE : row.dueNow > 0 ? <span className="text-danger-ink">{formatMoney(row.dueNow, 'LYD')}</span> : <span className="font-normal text-ink-mute">لا مستحقات</span>}
-          </Fact>
+          <>
+            <Fact
+              label="المستحق الآن"
+              hint={dueKnown && row.dueNow > 0 ? arabicCount(row.dueMonths, ['شهر واحد', 'شهران', 'أشهر', 'شهراً']) : undefined}
+            >
+              {!dueKnown ? NO_FIGURE : row.dueNow > 0 ? <span className="text-danger-ink">{formatMoney(row.dueNow, 'LYD')}</span> : <span className="font-normal text-ink-mute">لا شيء</span>}
+            </Fact>
+            <Fact label="آخر راتب صُرف" hint={dueKnown && row.lastPaid && !row.lastPaid.complete ? 'صُرف جزء منه' : undefined}>
+              {!dueKnown ? NO_FIGURE : row.lastPaid ? formatMonthKeyAr(row.lastPaid.month) : <span className="font-normal text-ink-mute">لا يوجد</span>}
+            </Fact>
+          </>
         ) : (
           <Fact label="المدفوع آخر 12 شهراً" hint={paidKnown && row.monthsPaid > 0 ? `دُفع في ${arabicCount(row.monthsPaid, ['شهر', 'شهرين', 'أشهر', 'شهراً'])}` : undefined}>
             {paidKnown ? formatMoney(row.paid12, 'LYD') : NO_FIGURE}
@@ -251,8 +245,8 @@ function kpiState(s: DirectorySource): Pick<KpiCardProps, 'state' | 'onRetry'> {
 }
 
 /**
- * The people on the payroll as cards: who they are, what they earn, what is owed to them, what needs a decision,
- * and the five things done most often (a bonus, a deduction, a leave, an advance, a salary payment) one tap away.
+ * The people on the payroll as cards: who they are, what they earn, what is owed to them, when they were paid last,
+ * and the four things done most often (a salary payment, an advance, a leave, a bonus or deduction) one tap away.
  */
 export function EmployeesDirectory({ rows, loading, error, onRetry, sources, canManage, canPay, canAdd, onAction, onAddEmployee }: EmployeesDirectoryProps) {
   const [query, setQuery] = useState('');

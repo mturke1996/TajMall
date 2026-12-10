@@ -105,7 +105,7 @@ export function todayISODate(d?: Date) {
 
 /** الخزينة النقدية أولاً حتى لا يُرحَّل النقد إلى مصرف بالخطأ. */
 export function preferredCashboxId<T extends { id: string; kind: string; code?: string | null }>(
-  boxes: T[],
+  boxes: readonly T[],
 ): string {
   if (!boxes.length) return '';
   const cash =

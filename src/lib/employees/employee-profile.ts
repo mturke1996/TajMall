@@ -132,6 +132,8 @@ export type EmployeeKpis = {
   /** What the mall still owes the employee on posted months. */
   due: { total: number; months: number; oldestMonth: string | null; oldestLineId: string | null };
   advance: { balance: number; open: number; monthly: number };
+  /** the latest month a salary was paid on */
+  lastPaid: LastPaid | null;
 };
 
 export function buildEmployeeKpis(input: {
@@ -171,7 +173,25 @@ export function buildEmployeeKpis(input: {
     open: open.length,
     monthly: round3(open.reduce((s, a) => s + Math.min(num(a.installment_amount), num(a.remaining)), 0)),
   };
-  return { salary, netYear, due, advance };
+  return { salary, netYear, due, advance, lastPaid: lastPaidOf(input.lines) };
+}
+
+export type LastPaid = { month: string; paid: number; complete: boolean };
+
+/** The latest posted month something was paid on, and whether it was paid in full; null when nothing was paid yet. */
+export function lastPaidOf(lines: ReadonlyArray<Pick<PayrollRunLine, 'period_month' | 'run_status' | 'paid' | 'outstanding'>>): LastPaid | null {
+  const paid = lines
+    .filter((l) => l.run_status === 'POSTED' && num(l.paid) > EPS)
+    .sort((a, b) => monthKeyOf(b.period_month).localeCompare(monthKeyOf(a.period_month)));
+  const top = paid[0];
+  if (!top) return null;
+  const month = monthKeyOf(top.period_month);
+  const sameMonth = paid.filter((l) => monthKeyOf(l.period_month) === month);
+  return {
+    month,
+    paid: round3(sameMonth.reduce((s, l) => s + num(l.paid), 0)),
+    complete: sameMonth.every((l) => num(l.outstanding) <= EPS),
+  };
 }
 
 /** The monthly register as bars: net and paid for each of the last twelve months, zero where there is no posted line. */
@@ -203,7 +223,8 @@ export function employeeStatus(input: {
   today: string;
 }): EmployeeStatus {
   const end = input.terminationDate?.slice(0, 10);
-  if (end && end < input.today) return { key: 'ended', label: 'انتهت الخدمة', tone: 'danger' };
+  // the last day of service is still a working day; once the file is closed on it, the service has ended
+  if (end && (end < input.today || (!input.isActive && end <= input.today))) return { key: 'ended', label: 'انتهت الخدمة', tone: 'danger' };
   if (!input.isActive) return { key: 'inactive', label: 'غير نشط', tone: 'warning' };
   if (input.onLeave) return { key: 'on_leave', label: 'في إجازة اليوم', tone: 'info' };
   return { key: 'working', label: 'على رأس العمل', tone: 'success' };
@@ -589,6 +610,8 @@ export type DirectoryRow = {
   dueMonths: number;
   /** the oldest posted line with something left to pay */
   dueLineId: string | null;
+  /** the latest month a salary was paid on (from the posted lines) */
+  lastPaid: LastPaid | null;
   openAdvance: number;
   openAdvances: number;
   pendingItems: number;
@@ -612,7 +635,8 @@ type ContactLike = {
 export function buildDirectoryRows(input: {
   contacts: readonly ContactLike[];
   summaries?: ReadonlyArray<{ id: string; last_12_months_salary_paid: string | number | null; months_with_payment: number | null }>;
-  outstanding?: ReadonlyArray<Pick<PayrollRunLine, 'id' | 'employee_id' | 'period_month' | 'outstanding' | 'run_status'>>;
+  /** the posted payroll lines (all of them, or only those still owed): what is due and what was paid last */
+  outstanding?: ReadonlyArray<Pick<PayrollRunLine, 'id' | 'employee_id' | 'period_month' | 'outstanding' | 'run_status'> & Partial<Pick<PayrollRunLine, 'paid'>>>;
   pendingAdjustments?: ReadonlyArray<{ employee_id: string }>;
   advances?: ReadonlyArray<Pick<PayrollAdvance, 'employee_id' | 'status' | 'remaining' | 'installment_amount'>>;
   onLeave?: ReadonlyArray<{ employee_id: string; leave_type: LeaveType; end_date: string; return_date: string }>;
@@ -628,6 +652,12 @@ export function buildDirectoryRows(input: {
     const list = owed.get(l.employee_id) ?? [];
     list.push(l);
     owed.set(l.employee_id, list);
+  }
+  const postedBy = new Map<string, Array<NonNullable<typeof input.outstanding>[number]>>();
+  for (const l of input.outstanding ?? []) {
+    const list = postedBy.get(l.employee_id) ?? [];
+    list.push(l);
+    postedBy.set(l.employee_id, list);
   }
   const pending = new Map<string, number>();
   for (const a of input.pendingAdjustments ?? []) pending.set(a.employee_id, (pending.get(a.employee_id) ?? 0) + 1);
@@ -660,6 +690,7 @@ export function buildDirectoryRows(input: {
       dueNow: round3(lines.reduce((s, l) => s + num(l.outstanding), 0)),
       dueMonths: new Set(lines.map((l) => monthKeyOf(l.period_month))).size,
       dueLineId: lines[0]?.id ?? null,
+      lastPaid: lastPaidOf((postedBy.get(c.id) ?? []).map((l) => ({ ...l, paid: l.paid ?? '0' }))),
       openAdvance: round3(advs.reduce((s, a) => s + num(a.remaining), 0)),
       openAdvances: advs.length,
       pendingItems: pending.get(c.id) ?? 0,

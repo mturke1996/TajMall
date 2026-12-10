@@ -146,8 +146,9 @@ export function PhoneField({
   error,
   className,
   hint,
+  required,
   placeholder = '09x xxxxxxx',
-}: Pick<TextFieldProps, 'id' | 'label' | 'value' | 'onChange' | 'onBlur' | 'error' | 'className' | 'hint' | 'placeholder'>) {
+}: Pick<TextFieldProps, 'id' | 'label' | 'value' | 'onChange' | 'onBlur' | 'error' | 'className' | 'hint' | 'placeholder' | 'required'>) {
   const typed = useRef(false);
   const parsed = parsePhone(value);
   const complete = parsed.kind === 'mobile' || parsed.kind === 'landline' || parsed.kind === 'international';
@@ -160,6 +161,7 @@ export function PhoneField({
       type="tel"
       inputMode="tel"
       ltr
+      required={required}
       autoComplete="off"
       placeholder={placeholder}
       error={error}

@@ -15,6 +15,7 @@ import { Amount } from '@/components/payroll/payroll-ui';
 import { TajMallPdfToolbar } from '@/features/pdf/taj-mall-pdf-toolbar';
 import { RUN_STATUS_LABEL, type PayrollRunLine } from '@/lib/db/payroll-queries';
 import { monthKeyOf, payrollSeries, structureInForce, structureTotalOf } from '@/lib/employees/employee-profile';
+import { paysByBank } from '@/lib/employees/salary-flow';
 import { cn, formatMonthKeyAr, formatMoney } from '@/lib/utils';
 
 const num = (v: string | number | null | undefined) => Number(v) || 0;
@@ -39,7 +40,15 @@ function LineStatus({ line, onPay }: { line: PayrollRunLine; onPay?: (line: Payr
   );
 }
 
-function Payslip({ line, adjustments }: { line: PayrollRunLine; adjustments: EmployeeProfileData['adjustments'] }) {
+function Payslip({
+  line,
+  adjustments,
+  details,
+}: {
+  line: PayrollRunLine;
+  adjustments: EmployeeProfileData['adjustments'];
+  details: EmployeeProfileData['details'];
+}) {
   // a payslip needs the breakdown; roles that only see the net do not get one
   if (line.base_salary === null) return null;
   return (
@@ -56,6 +65,11 @@ function Payslip({ line, adjustments }: { line: PayrollRunLine; adjustments: Emp
             line={line}
             // only the adjustments this line counted, never later ones of the same month
             adjustments={adjustments.filter((a) => (line.adjustment_ids ?? []).includes(a.id))}
+            payment={{
+              byBank: paysByBank(details),
+              bankName: details?.bank_name ?? null,
+              account: details?.iban || details?.bank_account || null,
+            }}
           />
         );
       }}
@@ -72,7 +86,7 @@ export function PayrollTab({
   onEditSalary?: () => void;
   onPayLine?: (line: PayrollRunLine) => void;
 }) {
-  const { lines, structures, adjustments, kpis, parts, today, canManage } = data;
+  const { lines, structures, adjustments, kpis, parts, today, canManage, details } = data;
   const missing = parts.lines.missing || parts.structures.missing;
   const failed = parts.lines.error;
 
@@ -128,10 +142,10 @@ export function PayrollTab({
         header: () => <span className="sr-only">إجراءات</span>,
         enableSorting: false,
         meta: { alwaysVisible: true, align: 'end' },
-        cell: ({ row }) => <Payslip line={row.original} adjustments={adjustments} />,
+        cell: ({ row }) => <Payslip line={row.original} adjustments={adjustments} details={details} />,
       },
     ],
-    [adjustments, onPayLine],
+    [adjustments, details, onPayLine],
   );
 
   if (missing) return <DbUpdateNotice what="payroll" />;
@@ -178,12 +192,12 @@ export function PayrollTab({
         </SectionCard>
 
         <SectionCard
-          title="هيكل الراتب الحالي"
+          title="الراتب الحالي"
           description={inForce ? `يسري من ${formatMonthKeyAr(monthKeyOf(inForce.effective_from))}` : undefined}
           icon={Wallet}
           accent="teal"
           status={parts.structures.loading ? 'loading' : parts.structures.error ? 'error' : 'ready'}
-          errorText="تعذّر تحميل هيكل الراتب. أعد المحاولة."
+          errorText="تعذّر تحميل الراتب. أعد المحاولة."
           onRetry={parts.structures.retry}
           skeletonRows={4}
           actions={
@@ -215,10 +229,10 @@ export function PayrollTab({
           ) : (
             <EmptyBlock className="py-6">
               {!data.structuresReadable
-                ? 'هيكل الراتب متاح للمحاسب ومدير النظام والمالك.'
+                ? 'تفاصيل الراتب متاحة للمحاسب ومدير النظام والمالك.'
                 : kpis.salary.source === 'card'
-                  ? `الراتب المسجّل في ملف الجهة ${formatMoney(kpis.salary.total, 'LYD')} ولا هيكل له. حدّد الهيكل ليدخل الكشوف.`
-                  : 'لا هيكل راتب بعد.'}
+                  ? `الراتب المسجّل في ملف الجهة ${formatMoney(kpis.salary.total, 'LYD')} ولم يُحدَّد في الرواتب بعد. حدّده ليدخل رواتب الشهر.`
+                  : 'لم يُحدَّد الراتب بعد.'}
             </EmptyBlock>
           )}
         </SectionCard>
@@ -243,7 +257,7 @@ export function PayrollTab({
             caption="كشوف رواتب الموظف"
             empty={
               <Card>
-                <EmptyBlock>لم يدخل الموظف كشف رواتب بعد. يظهر كل شهر هنا بعد إعداد كشفه.</EmptyBlock>
+                <EmptyBlock>لم يدخل الموظف رواتب أي شهر بعد. يظهر كل شهر هنا بعد تجهيز رواتبه.</EmptyBlock>
               </Card>
             }
             renderMobileRow={(l) => (
@@ -257,7 +271,7 @@ export function PayrollTab({
                 </div>
                 <div className={cn('flex flex-wrap items-center justify-between gap-2')}>
                   <LineStatus line={l} onPay={onPayLine} />
-                  <Payslip line={l} adjustments={adjustments} />
+                  <Payslip line={l} adjustments={adjustments} details={details} />
                 </div>
               </div>
             )}
@@ -266,7 +280,7 @@ export function PayrollTab({
       </section>
 
       {history.length > 0 && (
-        <SectionCard title="تاريخ هيكل الراتب" description="كل تعديل يبقى محفوظاً" icon={History} accent="blue" flush>
+        <SectionCard title="تغييرات الراتب" description="كل تعديل يبقى محفوظاً" icon={History} accent="blue" flush>
           <ol className="divide-y divide-border">
             {history.map((s, i) => {
               const before = history[i + 1];

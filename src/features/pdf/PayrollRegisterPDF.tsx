@@ -62,7 +62,8 @@ const s = StyleSheet.create({
 /** the last employee row keeps the total and the signatures under it: they never stand alone on a page */
 const lastRowKeepsClosing = { minPresenceAhead: 130 };
 
-const STATUS_AR: Record<PayrollRunStatus, string> = { DRAFT: 'مسودة', APPROVED: 'معتمد', POSTED: 'مُرحَّل' };
+// the words of the payroll screens (RUN_STATUS_LABEL in payroll-queries, not imported here: that module loads the data client)
+const STATUS_AR: Record<PayrollRunStatus, string> = { DRAFT: 'قيد المراجعة', APPROVED: 'معتمد، لم يُرحَّل', POSTED: 'مُرحَّل' };
 
 function Money({ amount, bold }: { amount: number; bold?: boolean }) {
   if (Math.abs(amount) < 0.0005) return <Text style={{ fontSize: 8, color: PDF.muted, textAlign: 'center' }}>—</Text>;

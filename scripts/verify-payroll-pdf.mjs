@@ -5,7 +5,7 @@
 import React from 'react';
 import { renderPdfBlob } from '../src/features/pdf/pdf-blob-utils.ts';
 import { PayrollRegisterPDF } from '../src/features/pdf/PayrollRegisterPDF.tsx';
-import { PayslipPDF } from '../src/features/pdf/PayslipPDF.tsx';
+import { PayslipPDF, payslipPaymentText } from '../src/features/pdf/PayslipPDF.tsx';
 import { monthsLabel } from '../src/components/payroll/payroll-dialogs.tsx';
 import { formatMonthKeyAr } from '../src/lib/utils.ts';
 import { shiftMonth, structureForMonth, structureTotal } from '../src/lib/db/payroll-queries.ts';
@@ -62,6 +62,12 @@ const payslip = await renderPdfBlob(async () =>
 );
 if (payslip.size < 5000) throw new Error(`payslip PDF too small (${payslip.size} bytes)`);
 
+// a payslip of an employee paid by bank prints the method, the bank and only the last four characters of the account
+const bankSlip = await renderPdfBlob(async () =>
+  React.createElement(PayslipPDF, { line: lines[0], payment: { byBank: true, bankName: 'مصرف الجمهورية', account: 'LY83 0020 4800 0000 1234 5678 9' } }),
+);
+if (bankSlip.size < 5000) throw new Error(`bank payslip PDF too small (${bankSlip.size} bytes)`);
+
 // Helpers the screens rely on.
 const checks = [
   [formatMonthKeyAr('2026-10'), 'أكتوبر 2026'],
@@ -80,6 +86,9 @@ checks.push([structureForMonth(structures, 'e', '2026-06')?.id, 's1']);
 checks.push([structureForMonth(structures, 'e', '2026-07')?.id, 's2']);
 checks.push([structureForMonth(structures, 'e', '2025-12'), null]);
 checks.push([structureTotal(structures[1]), 1350]);
+checks.push([payslipPaymentText({ byBank: false }), 'نقداً']);
+checks.push([payslipPaymentText({ byBank: true, bankName: ' مصرف الجمهورية ', account: 'LY83 0020 4800 0000 1234 5678 9' }), 'تحويل مصرفي · مصرف الجمهورية · حساب ينتهي بـ 6789']);
+checks.push([payslipPaymentText({ byBank: true, bankName: null, account: null }), 'تحويل مصرفي']);
 
 for (const [actual, expected] of checks) {
   if (actual !== expected) throw new Error(`expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Callout, SectionCard } from '@/components/people';
+import { ChipRadios, type ChipOption } from '@/components/contacts/form/fields';
 import { FIELD_HEIGHT, NativeSelect } from '@/components/employees/form-parts';
 import { FormField } from '@/components/payroll/payroll-ui';
 import { leaveErrorMessage, useUpsertEmployeeDetails } from '@/lib/db/leave-queries';
@@ -18,11 +19,17 @@ import {
   fileInputFromDetails,
   formatIban,
   isValidIban,
+  MAX_ANNUAL_LEAVE_DAYS,
   type EmployeeDetails,
   type EmploymentType,
 } from '@/lib/leave';
-import { formatContactSaveError } from '@/lib/contacts/form-utils';
-import { parseAmountInput, todayISODate } from '@/lib/utils';
+import { formatContactSaveError, type EmployeePayMethod } from '@/lib/contacts/form-utils';
+import { formatDate, parseAmountInput, todayISODate } from '@/lib/utils';
+
+const PAY_METHOD_OPTIONS: ChipOption<EmployeePayMethod>[] = [
+  { value: 'CASH', label: 'نقداً' },
+  { value: 'BANK', label: 'تحويل مصرفي' },
+];
 
 export type DetailsFormState = {
   jobTitle: string;
@@ -33,6 +40,8 @@ export type DetailsFormState = {
   birthDate: string;
   probationEnd: string;
   contractEnd: string;
+  /** How the salary is paid. Cash keeps no bank details; a bank transfer needs an account number or an IBAN. */
+  payMethod: EmployeePayMethod;
   bankName: string;
   bankAccount: string;
   iban: string;
@@ -40,15 +49,17 @@ export type DetailsFormState = {
   emergencyPhone: string;
   annualLeaveDays: string;
   leaveCarryOver: string;
-  terminationDate: string;
-  terminationReason: string;
   notes: string;
 };
 
 const text = (v: string | null | undefined) => (v ?? '').trim();
 
-/** The form as it opens: the contact card and the file side by side (an ID number typed on the card before the file existed carries over). */
+/**
+ * The form as it opens: the contact card and the file side by side (an ID number typed on the card before the file
+ * existed carries over). Any stored bank detail opens it on «تحويل مصرفي», so nothing stored is hidden.
+ */
 export function initialDetailsForm(contact: ContactRow, details: EmployeeDetails | null): DetailsFormState {
+  const bankKept = Boolean(text(details?.bank_name) || text(details?.bank_account) || text(details?.iban));
   return {
     jobTitle: text(contact.job_title),
     department: text(contact.department),
@@ -58,6 +69,7 @@ export function initialDetailsForm(contact: ContactRow, details: EmployeeDetails
     birthDate: details?.birth_date ?? '',
     probationEnd: details?.probation_end ?? '',
     contractEnd: details?.contract_end ?? '',
+    payMethod: bankKept ? 'BANK' : 'CASH',
     bankName: text(details?.bank_name),
     bankAccount: text(details?.bank_account),
     iban: formatIban(details?.iban),
@@ -65,8 +77,6 @@ export function initialDetailsForm(contact: ContactRow, details: EmployeeDetails
     emergencyPhone: text(details?.emergency_phone),
     annualLeaveDays: String(details?.annual_leave_days ?? 30),
     leaveCarryOver: String(details?.leave_carry_over ?? 0),
-    terminationDate: details?.termination_date ?? '',
-    terminationReason: text(details?.termination_reason),
     notes: text(details?.notes),
   };
 }
@@ -74,20 +84,23 @@ export function initialDetailsForm(contact: ContactRow, details: EmployeeDetails
 /** What is wrong with the form, field by field, in plain Arabic; empty when it can be saved. */
 export function validateDetailsForm(f: DetailsFormState): Partial<Record<keyof DetailsFormState, string>> {
   const errors: Partial<Record<keyof DetailsFormState, string>> = {};
-  if (f.iban.trim() && !isValidIban(f.iban)) errors.iban = 'رقم الآيبان غير صحيح. يبدأ برمز البلد ثم أرقام وحروف، مثل LY83…';
+  if (f.payMethod === 'BANK') {
+    if (f.iban.trim() && !isValidIban(f.iban)) errors.iban = 'رقم الآيبان غير صحيح. يبدأ برمز البلد ثم أرقام وحروف، مثل LY83…';
+    if (!f.bankAccount.trim() && !f.iban.trim()) errors.bankAccount = 'اكتب رقم الحساب أو الآيبان';
+  }
   const days = parseAmountInput(f.annualLeaveDays);
-  if (!Number.isFinite(days) || days < 0 || days > 365) errors.annualLeaveDays = 'اكتب عدد أيام بين 0 و365';
+  const range = `اكتب عدد أيام بين 0 و${MAX_ANNUAL_LEAVE_DAYS}`;
+  if (!Number.isFinite(days) || days < 0 || days > MAX_ANNUAL_LEAVE_DAYS) errors.annualLeaveDays = range;
   const carry = parseAmountInput(f.leaveCarryOver);
-  if (!Number.isFinite(carry) || carry < 0 || carry > 365) errors.leaveCarryOver = 'اكتب عدد أيام بين 0 و365';
-  if (f.terminationDate && f.terminationReason.trim().length < 3) errors.terminationReason = 'اكتب سبب إنهاء الخدمة';
-  if (f.hireDate && f.terminationDate && f.terminationDate < f.hireDate) errors.terminationDate = 'تاريخ إنهاء الخدمة قبل تاريخ التعيين';
+  if (!Number.isFinite(carry) || carry < 0 || carry > MAX_ANNUAL_LEAVE_DAYS) errors.leaveCarryOver = range;
   return errors;
 }
 
 /**
- * The employee's file in place: the job facts on the contact card and the file (contract, bank, emergency contact,
- * leave allowance, end of service). The file is saved whole by one database call, starting from what is stored, so
- * changing one field never clears another; the contact card is saved by its own call.
+ * The employee's file in place: the job facts on the contact card and the file (contract, how the salary is paid,
+ * emergency contact, leave allowance). The file is saved whole by one database call, starting from what is stored,
+ * so changing one field never clears another (the end of service, set from its own action, is passed through as
+ * stored); the contact card is saved by its own call.
  */
 export function DetailsForm({
   contact,
@@ -119,8 +132,8 @@ export function DetailsForm({
     setShowErrors(true);
     if (Object.keys(errors).length > 0) return;
     const fileKeys: Array<keyof DetailsFormState> = [
-      'employmentType', 'nationalId', 'birthDate', 'probationEnd', 'contractEnd', 'bankName', 'bankAccount', 'iban',
-      'emergencyName', 'emergencyPhone', 'annualLeaveDays', 'leaveCarryOver', 'terminationDate', 'terminationReason', 'notes',
+      'employmentType', 'nationalId', 'birthDate', 'probationEnd', 'contractEnd', 'payMethod', 'bankName', 'bankAccount', 'iban',
+      'emergencyName', 'emergencyPhone', 'annualLeaveDays', 'leaveCarryOver', 'notes',
     ];
     const contactKeys: Array<keyof DetailsFormState> = ['jobTitle', 'department', 'hireDate'];
     const fileChanged = !same(fileKeys);
@@ -137,6 +150,7 @@ export function DetailsForm({
     try {
       if (fileChanged) {
         const carry = parseAmountInput(form.leaveCarryOver);
+        const byBank = form.payMethod === 'BANK';
         try {
           await upsert.mutateAsync({
             // start from what is stored: a save sends the whole file
@@ -147,17 +161,16 @@ export function DetailsForm({
             birthDate: form.birthDate,
             contractEnd: form.contractEnd,
             probationEnd: form.probationEnd,
-            bankName: form.bankName,
-            bankAccount: form.bankAccount,
-            iban: form.iban,
+            // paid in cash: no bank details are kept
+            bankName: byBank ? form.bankName : '',
+            bankAccount: byBank ? form.bankAccount : '',
+            iban: byBank ? form.iban : '',
             emergencyName: form.emergencyName,
             emergencyPhone: form.emergencyPhone,
             annualLeaveDays: parseAmountInput(form.annualLeaveDays),
             leaveCarryOver: carry,
             // a changed carry-over belongs to this year; an unchanged one keeps the year it was given for
             leaveCarryOverYear: carry === (details?.leave_carry_over ?? 0) ? (details?.leave_carry_over_year ?? null) : Number(todayISODate().slice(0, 4)),
-            terminationDate: form.terminationDate,
-            terminationReason: form.terminationDate ? form.terminationReason : '',
             notes: form.notes,
           });
           fileSaved = true;
@@ -202,6 +215,12 @@ export function DetailsForm({
       className="flex flex-col gap-4"
     >
       {details === null && <Callout tone="info">لم يُفتح ملف وظيفي لهذا الموظف بعد. يُفتح عند أول حفظ، والإجازة السنوية 30 يوماً ما لم تغيّرها.</Callout>}
+      {details?.termination_date && (
+        <Callout tone="neutral">
+          انتهت الخدمة في {formatDate(details.termination_date)}
+          {details.termination_reason ? ` (${details.termination_reason})` : ''}. تُلغى من «إعادة إلى العمل» في قائمة الملف.
+        </Callout>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <SectionCard title="التعيين">
@@ -244,26 +263,42 @@ export function DetailsForm({
           </div>
         </SectionCard>
 
-        <SectionCard title="الحساب المصرفي">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="المصرف" htmlFor="df-bank">
-              <Input id="df-bank" className={FIELD_HEIGHT} value={form.bankName} onChange={(e) => set('bankName', e.target.value)} />
-            </FormField>
-            <FormField label="رقم الحساب" htmlFor="df-account">
-              <Input id="df-account" dir="ltr" className={`${FIELD_HEIGHT} text-end tabular-nums`} value={form.bankAccount} onChange={(e) => set('bankAccount', e.target.value)} />
-            </FormField>
-            <FormField label="الآيبان" htmlFor="df-iban" className="sm:col-span-2" hint={err('iban')}>
-              <Input
-                id="df-iban"
-                dir="ltr"
-                autoCapitalize="characters"
-                aria-invalid={Boolean(err('iban'))}
-                className={`${FIELD_HEIGHT} text-end tabular-nums`}
-                value={form.iban}
-                onChange={(e) => set('iban', e.target.value)}
-                onBlur={() => isValidIban(form.iban) && set('iban', formatIban(form.iban))}
-              />
-            </FormField>
+        <SectionCard title="طريقة صرف الراتب">
+          <div className="flex flex-col gap-4">
+            <ChipRadios name="df-pay-method" label="طريقة صرف الراتب" value={form.payMethod} onChange={(v) => set('payMethod', v)} options={PAY_METHOD_OPTIONS} />
+            {form.payMethod === 'BANK' ? (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField label="المصرف" htmlFor="df-bank">
+                  <Input id="df-bank" className={FIELD_HEIGHT} value={form.bankName} onChange={(e) => set('bankName', e.target.value)} placeholder="مثال: مصرف الجمهورية" />
+                </FormField>
+                <FormField label="رقم الحساب" htmlFor="df-account" hint={err('bankAccount')}>
+                  <Input
+                    id="df-account"
+                    dir="ltr"
+                    aria-invalid={Boolean(err('bankAccount'))}
+                    className={`${FIELD_HEIGHT} text-end tabular-nums`}
+                    value={form.bankAccount}
+                    onChange={(e) => set('bankAccount', e.target.value)}
+                  />
+                </FormField>
+                <FormField label="الآيبان" htmlFor="df-iban" className="sm:col-span-2" hint={err('iban')}>
+                  <Input
+                    id="df-iban"
+                    dir="ltr"
+                    autoCapitalize="characters"
+                    aria-invalid={Boolean(err('iban'))}
+                    className={`${FIELD_HEIGHT} text-end tabular-nums`}
+                    value={form.iban}
+                    onChange={(e) => set('iban', e.target.value)}
+                    onBlur={() => isValidIban(form.iban) && set('iban', formatIban(form.iban))}
+                  />
+                </FormField>
+              </div>
+            ) : (
+              <p className="text-[12.5px] text-ink-mute">
+                {initial.payMethod === 'BANK' ? 'تُحذف بيانات الحساب المصرفي من الملف عند الحفظ.' : 'يُصرف الراتب من الخزينة نقداً.'}
+              </p>
+            )}
           </div>
         </SectionCard>
 
@@ -280,25 +315,13 @@ export function DetailsForm({
 
         <SectionCard title="رصيد الإجازات">
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="الإجازة السنوية (أيام عمل)" htmlFor="df-annual" hint={err('annualLeaveDays')}>
+            <FormField label="الإجازة السنوية (أيام عمل)" htmlFor="df-annual" hint={err('annualLeaveDays') ?? `الحد ${MAX_ANNUAL_LEAVE_DAYS} يوماً.`}>
               <Input id="df-annual" inputMode="decimal" dir="ltr" aria-invalid={Boolean(err('annualLeaveDays'))} className={`${FIELD_HEIGHT} text-end tabular-nums`} value={form.annualLeaveDays} onChange={(e) => set('annualLeaveDays', e.target.value)} />
             </FormField>
             <FormField label="رصيد مُرحَّل من السنة السابقة" htmlFor="df-carry" hint={err('leaveCarryOver') ?? 'يُحتسب للسنة الحالية فقط.'}>
               <Input id="df-carry" inputMode="decimal" dir="ltr" aria-invalid={Boolean(err('leaveCarryOver'))} className={`${FIELD_HEIGHT} text-end tabular-nums`} value={form.leaveCarryOver} onChange={(e) => set('leaveCarryOver', e.target.value)} />
             </FormField>
           </div>
-        </SectionCard>
-
-        <SectionCard title="إنهاء الخدمة" description="يُترك فارغاً للموظف على رأس العمل">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="آخر يوم في الخدمة" htmlFor="df-term" hint={err('terminationDate')}>
-              {dateInput('df-term', 'terminationDate')}
-            </FormField>
-            <FormField label="السبب" htmlFor="df-term-reason" hint={err('terminationReason')}>
-              <Input id="df-term-reason" aria-invalid={Boolean(err('terminationReason'))} className={FIELD_HEIGHT} value={form.terminationReason} onChange={(e) => set('terminationReason', e.target.value)} disabled={!form.terminationDate} />
-            </FormField>
-          </div>
-          {form.terminationDate && <p className="mt-3 text-[12.5px] text-ink-mute">هذا التاريخ لا يوقف كشف الرواتب تلقائياً. عطّل الموظف من ملف الجهة بعد آخر راتب له.</p>}
         </SectionCard>
 
         <SectionCard title="ملاحظات" className="lg:col-span-2">

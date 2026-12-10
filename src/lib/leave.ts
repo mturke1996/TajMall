@@ -32,6 +32,8 @@ export const DEFAULT_WEEKEND: readonly number[] = [5, 6];
 
 /** A default for an employee with no file yet; the same figure the database falls back to. */
 export const DEFAULT_ANNUAL_LEAVE_DAYS = 30;
+/** The most annual leave the database accepts for one employee (employee_details_upsert refuses more). */
+export const MAX_ANNUAL_LEAVE_DAYS = 120;
 
 const TYPE_SHORT: Record<LeaveType, string> = {
   ANNUAL: "سنوية",

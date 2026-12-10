@@ -16,6 +16,7 @@ import {
   Plus,
   Receipt,
   Scale,
+  UserRoundCheck,
   UserRoundX,
   Wallet,
 } from 'lucide-react';
@@ -32,6 +33,8 @@ import { DetailsTab } from '@/components/employees/tab-details';
 import { HistoryTab } from '@/components/employees/tab-history';
 import { LeaveTab } from '@/components/employees/tab-leave';
 import { PayrollTab } from '@/components/employees/tab-payroll';
+import { StatementTab } from '@/components/employees/tab-statement';
+import { EndServiceDialog } from '@/components/employees/end-service-dialog';
 import { AttentionList, EmployeePanel, EmployeeTabs, useEmployeeTab, type AttentionItem, type EmployeeTabDef } from '@/components/employees/profile-shell';
 import { useEmployeeProfile } from '@/components/employees/use-employee-profile';
 import { SalaryStructureDialog } from '@/components/payroll/payroll-dialogs';
@@ -68,6 +71,7 @@ export default function EmployeeProfilePage() {
 
   const actions = useEmployeeActions(powers);
   const [structureOpen, setStructureOpen] = useState(false);
+  const [serviceDialog, setServiceDialog] = useState<'end' | 'return' | null>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
 
   const payrollOn = !(parts.structures.missing || parts.lines.missing);
@@ -77,6 +81,7 @@ export default function EmployeeProfilePage() {
 
   const tabDefs: Array<EmployeeTabDef | false> = [
     (canManage || canPay) && { id: 'payroll', label: 'الرواتب', icon: Wallet },
+    canManage && { id: 'statement', label: 'كشف الحساب', icon: Receipt },
     canManage && { id: 'adjustments', label: 'المكافآت والخصومات', icon: Scale, count: pendingAdjustments, alert: true },
     canManage && { id: 'advances', label: 'السلف', icon: HandCoins, count: kpis.advance.open },
     canManage && { id: 'leave', label: 'الإجازات', icon: CalendarDays, count: powers.canApprove ? pendingLeaves : 0, alert: true },
@@ -120,24 +125,17 @@ export default function EmployeeProfilePage() {
     department: employeeRow.department,
     salary: employeeRow.salary,
     hire_date: employeeRow.hire_date,
+    is_active: employeeRow.is_active,
   };
   const dueLine = data.outstanding[0] ?? null;
   const tenure = tenureLabel(employeeRow.hire_date, today);
 
   const openAction = (action: 'bonus' | 'leave' | 'advance') => actions.open({ action, employee });
-  const paySalary = (line?: PayrollRunLine | null) => actions.open({ action: 'pay', employee, line: payrollOn ? (line ?? dueLine) : null });
-  const payDisabled = !canPay || (payrollOn ? !dueLine : Number(employeeRow.salary) <= 0) || !employeeRow.is_active;
-  const payTitle = payrollOn
-    ? dueLine
-      ? undefined
-      : parts.lines.loading
-        ? 'جارٍ تحميل المستحقات'
-        : parts.lines.error
-          ? 'تعذّر تحميل المستحقات'
-          : 'لا راتب مستحق: يُصرف الراتب بعد ترحيل كشف الشهر'
-    : Number(employeeRow.salary) <= 0
-      ? 'حدّد الراتب أولاً'
-      : undefined;
+  // one way to pay a salary: the month's payroll. The dialog finishes the month first when it is not posted yet.
+  const paySalary = (line?: PayrollRunLine | null) => actions.open({ action: 'pay', employee, line: line ?? dueLine });
+  const ended = !employeeRow.is_active;
+  const payDisabled = !canPay || !payrollOn || (ended && !dueLine);
+  const payTitle = !payrollOn ? 'الرواتب غير مفعّلة بعد' : ended && !dueLine ? 'انتهت خدمة الموظف ولا راتب مستحق له' : undefined;
 
   const unpaidDeduction = (leave: LeaveRequest) => {
     const plan = unpaidDeductionPlan(leave, data.structures);
@@ -150,35 +148,33 @@ export default function EmployeeProfilePage() {
   };
 
   // ── header ──
-  const dueFirst = canPay && payrollOn && Boolean(dueLine);
   const btn = 'min-h-11 flex-1 gap-1.5 sm:min-h-9 sm:flex-none';
-  const adjustButton =
-    canManage && payrollOn ? (
-      <Button key="adjust" type="button" variant={dueFirst ? 'outline' : 'default'} className={btn} onClick={() => openAction('bonus')}>
-        <Plus aria-hidden />
-        مكافأة أو خصم
-      </Button>
-    ) : null;
   const payButton = canPay ? (
-    <Button key="pay" type="button" variant={dueFirst ? 'default' : 'outline'} className={btn} disabled={payDisabled} title={payTitle} onClick={() => paySalary()}>
+    <Button type="button" className={btn} disabled={payDisabled} title={payTitle} onClick={() => paySalary()}>
       <Banknote aria-hidden />
-      سداد راتب
+      صرف راتب
     </Button>
   ) : null;
 
   const headerActions = (
     <div className="flex w-full flex-wrap items-center gap-2 xl:w-auto xl:flex-nowrap">
-      {dueFirst ? [payButton, adjustButton] : [adjustButton, payButton]}
-      {canManage && leaveOn && (
-        <Button type="button" variant="outline" className={btn} onClick={() => openAction('leave')}>
-          <CalendarPlus aria-hidden />
-          طلب إجازة
-        </Button>
-      )}
-      {canManage && payrollOn && (
+      {payButton}
+      {canManage && payrollOn && !ended && (
         <Button type="button" variant="outline" className={btn} onClick={() => openAction('advance')}>
           <HandCoins aria-hidden />
           سلفة
+        </Button>
+      )}
+      {canManage && leaveOn && !ended && (
+        <Button type="button" variant="outline" className={btn} onClick={() => openAction('leave')}>
+          <CalendarPlus aria-hidden />
+          إجازة
+        </Button>
+      )}
+      {canManage && payrollOn && !ended && (
+        <Button type="button" variant="outline" className={btn} onClick={() => openAction('bonus')}>
+          <Plus aria-hidden />
+          مكافأة أو خصم
         </Button>
       )}
       <ContactWhatsAppButton name={employeeRow.name} phone={employeeRow.phone} kind="EMPLOYEE" iconOnPhone className="shrink-0" />
@@ -201,19 +197,20 @@ export default function EmployeeProfilePage() {
               ملف الجهة
             </Link>
           </DropdownMenuItem>
+          {canManage && leaveOn && data.detailsLoaded && (
+            <DropdownMenuItem className="min-h-11 sm:min-h-0" onSelect={() => setServiceDialog(ended ? 'return' : 'end')}>
+              {ended ? <UserRoundCheck aria-hidden /> : <UserRoundX aria-hidden />}
+              {ended ? 'إعادة إلى العمل' : 'إنهاء الخدمة'}
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
   );
-  const stickyAction = dueFirst ? (
+  const stickyAction = canPay ? (
     <Button type="button" className="min-h-11 gap-1.5" disabled={payDisabled} onClick={() => paySalary()}>
       <Banknote aria-hidden />
-      سداد راتب
-    </Button>
-  ) : canManage && payrollOn ? (
-    <Button type="button" className="min-h-11 gap-1.5" onClick={() => openAction('bonus')}>
-      <Plus aria-hidden />
-      مكافأة أو خصم
+      صرف راتب
     </Button>
   ) : undefined;
 
@@ -221,13 +218,33 @@ export default function EmployeeProfilePage() {
   // a database that lacks payroll or leave is said once, inside the tabs it affects and in the figures that depend on it
   const attention: AttentionItem[] = [];
   if (!roleLoading && !canManage) attention.push({ key: 'role', tone: 'info', text: 'تفاصيل الرواتب والسلف والإجازات متاحة للمحاسب ومدير النظام والمالك.' });
-  if (!employeeRow.is_active) attention.push({ key: 'inactive', tone: 'warning', text: 'هذا الملف غير نشط، فلا يدخل كشف الرواتب. يُعاد تفعيله من «تعديل» في ملف الجهة.' });
+  if (ended) {
+    attention.push({
+      key: 'inactive',
+      tone: 'warning',
+      text: data.details?.termination_date
+        ? `انتهت الخدمة في ${formatDate(data.details.termination_date)}${data.details.termination_reason ? ` (${data.details.termination_reason})` : ''}. لا يدخل كشوف الرواتب القادمة.`
+        : 'هذا الملف غير نشط، فلا يدخل كشوف الرواتب القادمة.',
+    });
+  }
+  if (canPay && payrollOn && kpis.due.total > 0) {
+    attention.push({
+      key: 'due',
+      tone: 'danger',
+      text: `له رواتب لم تُصرف: ${formatMoney(kpis.due.total, 'LYD')} (${arabicCount(kpis.due.months, ['شهر واحد', 'شهران', 'أشهر', 'شهراً'])}، أقدمها ${formatMonthKeyAr(kpis.due.oldestMonth ?? '')}).`,
+      action: (
+        <Button type="button" onClick={() => paySalary()}>
+          اصرف الآن
+        </Button>
+      ),
+    });
+  }
   for (const a of data.alerts) attention.push({ key: a.key, tone: a.tone, text: `${a.label} · ${formatDate(a.date)}` });
   if (canManage && payrollOn && !parts.structures.loading && !parts.structures.error && data.structures.length === 0) {
     attention.push({
       key: 'structure',
       tone: 'warning',
-      text: 'لم يُحدَّد هيكل راتب لهذا الموظف، فلا يدخل كشف الرواتب قبل ذلك.',
+      text: 'لم يُحدَّد راتب هذا الموظف في الرواتب، فلا يدخل رواتب الشهر قبل ذلك.',
       action: (
         <Button type="button" variant="outline" onClick={() => setStructureOpen(true)}>
           حدّد الراتب
@@ -268,24 +285,30 @@ export default function EmployeeProfilePage() {
             : `يسري من ${formatMonthKeyAr(kpis.salary.since)}`
           : kpis.salary.source === 'card'
             ? data.structuresReadable
-              ? 'من ملف الجهة، بلا هيكل'
+              ? 'من ملف الجهة، لم يُحدَّد في الرواتب'
               : 'من ملف الجهة'
             : parts.structures.missing
               ? offNote
-              : 'لم يُحدَّد هيكل الراتب',
+              : 'لم يُحدَّد الراتب',
       contextTone: kpis.salary.source === 'none' || (kpis.salary.source === 'card' && data.structuresReadable) ? 'warn' : 'mute',
       ...(canManage ? stateOf(parts.structures) : {}),
     },
     {
-      label: 'صافي 12 شهراً',
+      label: 'آخر راتب صُرف',
       icon: Receipt,
       accent: 'blue',
-      value: parts.lines.missing || (!canManage && !canPay) ? null : kpis.netYear.total,
-      context: parts.lines.missing || (!canManage && !canPay) ? offNote : arabicCount(kpis.netYear.months, ['كشف مُرحَّل', 'كشفان مُرحَّلان', 'كشوف مُرحَّلة', 'كشفاً مُرحَّلاً']),
+      format: 'text',
+      value: parts.lines.missing || (!canManage && !canPay) ? null : kpis.lastPaid ? formatMonthKeyAr(kpis.lastPaid.month) : 'لا يوجد بعد',
+      context:
+        parts.lines.missing || (!canManage && !canPay)
+          ? offNote
+          : kpis.lastPaid
+            ? `${formatMoney(kpis.lastPaid.paid, 'LYD')}${kpis.lastPaid.complete ? '' : ' · صُرف جزء منه'}`
+            : 'يُصرف الراتب بعد ترحيل رواتب الشهر',
       ...(canManage || canPay ? stateOf(parts.lines) : {}),
     },
     {
-      label: 'المستحق الآن',
+      label: 'رواتب لم تُصرف',
       icon: Banknote,
       accent: 'red',
       value: parts.lines.missing || (!canManage && !canPay) ? null : kpis.due.total,
@@ -381,6 +404,9 @@ export default function EmployeeProfilePage() {
         <EmployeePanel id="payroll">
           <PayrollTab data={data} onEditSalary={() => setStructureOpen(true)} onPayLine={canPay ? (line) => paySalary(line) : undefined} />
         </EmployeePanel>
+        <EmployeePanel id="statement">
+          <StatementTab data={data} contactId={employeeRow.id} />
+        </EmployeePanel>
         <EmployeePanel id="adjustments">
           <AdjustmentsTab data={data} onAdd={() => openAction('bonus')} />
         </EmployeePanel>
@@ -406,6 +432,18 @@ export default function EmployeeProfilePage() {
         employeeId={employee.id}
         returnFocusTo={moreRef}
       />
+      {serviceDialog && (
+        <EndServiceDialog
+          employee={employee}
+          details={data.details}
+          mode={serviceDialog}
+          open
+          onOpenChange={(o) => !o && setServiceDialog(null)}
+          dueNow={{ total: kpis.due.total, oldestMonth: kpis.due.oldestMonth }}
+          advanceBalance={kpis.advance.balance}
+          returnFocusTo={moreRef}
+        />
+      )}
       {actions.dialogs}
     </div>
   );

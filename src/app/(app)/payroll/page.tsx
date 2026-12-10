@@ -69,7 +69,7 @@ function PayrollScreen() {
       <PageHeader
         eyebrow="الموظفون"
         title="الرواتب"
-        description="كشف كل شهر من الإعداد حتى الصرف."
+        description="كل شهر: تجهيز الرواتب، ثم مراجعتها، ثم اعتمادها وترحيلها، ثم صرفها."
         actions={
           !missing && (
             <div className="flex flex-wrap items-center gap-2">
@@ -91,7 +91,7 @@ function PayrollScreen() {
           <Card className="flex flex-col items-center gap-2 p-10 text-center">
             <p className="text-sm font-medium">الرواتب متاحة للمحاسب ومدير النظام والمالك</p>
             <p className="max-w-md text-[13px] text-ink-mute">
-              اطلب من المدير تعديل دورك إن كان عملك يتطلب إعداد كشوف الرواتب أو صرفها.
+              اطلب من المدير تعديل دورك إن كان عملك يتطلب تجهيز الرواتب أو صرفها.
             </p>
           </Card>
         ) : missing ? (
@@ -109,7 +109,7 @@ function PayrollScreen() {
             <TabsList className="self-start overflow-x-auto no-scrollbar max-w-full">
               <TabsTrigger value="run" className="max-sm:min-h-11">
                 <FileSpreadsheet />
-                كشف الشهر
+                رواتب الشهر
               </TabsTrigger>
               <TabsTrigger value="adjustments" className="max-sm:min-h-11">
                 <Scale />
@@ -121,7 +121,7 @@ function PayrollScreen() {
               </TabsTrigger>
               <TabsTrigger value="structures" className="max-sm:min-h-11">
                 <Wallet />
-                هياكل الرواتب
+                رواتب الموظفين
               </TabsTrigger>
             </TabsList>
 

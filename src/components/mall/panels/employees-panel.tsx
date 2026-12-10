@@ -8,7 +8,7 @@ import { useContacts, useEmployeeSummary } from '@/lib/db/queries';
 import { isLeaveSchemaMissing, useAllEmployeeDetails, useEmployeesOnLeave } from '@/lib/db/leave-queries';
 import {
   isPayrollSchemaMissing,
-  useOutstandingPayrollLines,
+  usePostedPayrollLines,
   usePayrollAdvances,
   usePendingPayrollAdjustments,
 } from '@/lib/db/payroll-queries';
@@ -40,7 +40,8 @@ export function MallEmployeesPanel({ embedded: _embedded, onAddEmployee }: { emb
   const summary = useEmployeeSummary();
   // the database shows payroll to managers and cashiers, and leave to every role that can write
   const dueEnabled = canManage || canPay;
-  const outstanding = useOutstandingPayrollLines(dueEnabled);
+  // every posted line: what is still owed and what was paid last come from the same rows as the profile's figures
+  const outstanding = usePostedPayrollLines(dueEnabled);
   const pending = usePendingPayrollAdjustments(canManage);
   const advances = usePayrollAdvances(canManage);
   const onLeave = useEmployeesOnLeave(undefined, !permLoading && powers.canSeeOnLeave);
@@ -80,12 +81,12 @@ export function MallEmployeesPanel({ embedded: _embedded, onAddEmployee }: { emb
       department: row.department,
       salary: row.salary,
       hire_date: row.hireDate,
-      last_12_months_salary_paid: row.paid12,
+      is_active: row.isActive,
     };
     const returnTo = { current: opener };
     if (action === 'pay') {
-      // payroll on: pay the oldest posted month that still owes; payroll off: record the salary as an expense
-      const line = sources.due.state === 'missing' ? null : (outstanding.data ?? []).find((l) => l.id === row.dueLineId) ?? null;
+      // start on the oldest posted month that still owes; with none, the dialog starts on the month that is due
+      const line = (outstanding.data ?? []).find((l) => l.id === row.dueLineId) ?? null;
       open({ action: 'pay', employee, line, returnTo });
     } else {
       open({ action, employee, returnTo });

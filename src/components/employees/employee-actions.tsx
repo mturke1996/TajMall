@@ -1,9 +1,9 @@
 'use client';
 
 import { useCallback, useMemo, useState, type ReactNode, type RefObject } from 'react';
-import { RecordSalaryPaymentDialog } from '@/components/employees/record-salary-payment-dialog';
 import { LeaveRequestDialog } from '@/components/employees/leave-dialogs';
-import { AdjustmentDialog, AdvanceDialog, PayLineDialog, type AdjustmentPrefill } from '@/components/payroll/payroll-dialogs';
+import { PaySalaryDialog } from '@/components/employees/pay-salary-dialog';
+import { AdjustmentDialog, AdvanceDialog, type AdjustmentPrefill } from '@/components/payroll/payroll-dialogs';
 import { currentMonthKey, useEmployeeSalaryStructures, type PayrollRunLine } from '@/lib/db/payroll-queries';
 import type { LeavePowers, LeaveType } from '@/lib/leave';
 
@@ -17,13 +17,13 @@ export type ActionEmployee = {
   department: string | null;
   salary: string | number | null;
   hire_date: string | null;
-  last_12_months_salary_paid?: string | number | null;
+  is_active?: boolean;
 };
 
 export type OpenEmployeeAction = {
   action: EmployeeActionKind;
   employee: ActionEmployee;
-  /** «سداد راتب»: the posted payroll line to pay; without one the salary is recorded as a plain expense */
+  /** «صرف راتب»: the posted payroll line to start on; without one the dialog starts on the month that is due */
   line?: PayrollRunLine | null;
   /** an adjustment that starts filled in (the deduction for an unpaid leave) */
   prefill?: AdjustmentPrefill;
@@ -52,8 +52,8 @@ function AdjustmentFor({ request, open, onOpenChange }: { request: OpenEmployeeA
 const NO_STRUCTURES: never[] = [];
 
 /**
- * One place for the five things done to an employee from a list or a profile: a bonus, a deduction, a leave
- * request, an advance, a salary payment. `open()` starts one for an employee and `dialogs` goes anywhere in the
+ * One place for the things done to an employee from a list or a profile: a bonus or deduction, a leave
+ * request, an advance, a salary payment (always through the month's payroll). `open()` starts one for an employee and `dialogs` goes anywhere in the
  * page. Each dialog is built the first time it is needed, so a page that never uses one does not read its data.
  */
 export function useEmployeeActions(callerPowers: LeavePowers): { open: (request: OpenEmployeeAction) => void; dialogs: ReactNode } {
@@ -93,24 +93,15 @@ export function useEmployeeActions(callerPowers: LeavePowers): { open: (request:
         {built.has('advance') && (
           <AdvanceDialog open={forGroup('advance')} onOpenChange={setIsOpen} employees={[e]} employeeId={e.id} returnFocusTo={request.returnTo} />
         )}
-        {built.has('pay') &&
-          (request.line ? (
-            <PayLineDialog line={request.line} open={forGroup('pay')} onOpenChange={setIsOpen} returnFocusTo={request.returnTo} />
-          ) : (
-            <RecordSalaryPaymentDialog
-              employee={{
-                id: e.id,
-                name: e.name,
-                job_title: e.job_title,
-                department: e.department,
-                salary: e.salary == null ? null : String(e.salary),
-                last_12_months_salary_paid: String(e.last_12_months_salary_paid ?? 0),
-              }}
-              open={forGroup('pay')}
-              onOpenChange={setIsOpen}
-              returnFocusTo={request.returnTo}
-            />
-          ))}
+        {built.has('pay') && (
+          <PaySalaryDialog
+            employee={{ id: e.id, name: e.name, job_title: e.job_title, hire_date: e.hire_date, is_active: e.is_active }}
+            initialLine={request.line ?? null}
+            open={forGroup('pay')}
+            onOpenChange={setIsOpen}
+            returnFocusTo={request.returnTo}
+          />
+        )}
       </>
     );
   }, [request, isOpen, built, powers]);

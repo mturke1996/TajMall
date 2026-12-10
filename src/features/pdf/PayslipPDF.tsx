@@ -71,13 +71,29 @@ function Line({ label, hint, amount, last, strong }: { label: string; hint?: str
   );
 }
 
+/** How the salary is paid, from the employee file: by bank when it holds an account number or an IBAN. */
+export type PayslipPayment = { byBank: boolean; bankName?: string | null; account?: string | null };
+
+/** "تحويل مصرفي · مصرف … · حساب ينتهي بـ 1234", or "نقداً"; only the last four characters of an account are printed. */
+export function payslipPaymentText(payment: PayslipPayment): string {
+  if (!payment.byBank) return 'نقداً';
+  const account = (payment.account ?? '').replace(/\s+/g, '');
+  return [
+    'تحويل مصرفي',
+    payment.bankName?.trim() || null,
+    account ? `حساب ينتهي بـ ${account.slice(-4)}` : null,
+  ].filter(Boolean).join(' · ');
+}
+
 export function PayslipPDF({
   line,
   adjustments = [],
+  payment,
 }: {
   line: PayrollRunLine;
   /** The approved adjustments of this month, listed under their totals for the reason. */
   adjustments?: PayrollAdjustment[];
+  payment?: PayslipPayment;
 }) {
   const monthAr = formatMonthKeyAr(line.period_month);
   const reasons = (kinds: string[]) =>
@@ -158,6 +174,15 @@ export function PayslipPDF({
               <PdfMoneyText amount={n(line.outstanding)} align="left" style={{ fontSize: 9 }} />
             </View>
             <Text style={s.label}>{ar('المتبقي للصرف')}</Text>
+          </View>
+        )}
+
+        {payment && (
+          <View style={[s.row, { marginTop: 6, borderBottomWidth: 0 }]}>
+            <View style={s.amount}>
+              <Text style={{ fontSize: 9, textAlign: 'left' }}>{ar(payslipPaymentText(payment))}</Text>
+            </View>
+            <Text style={s.label}>{ar('طريقة الصرف')}</Text>
           </View>
         )}
 
