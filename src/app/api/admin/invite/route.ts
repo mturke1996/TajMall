@@ -4,6 +4,7 @@ import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/sup
 import { getAuthRedirectOrigin } from '@/lib/app-url';
 import { can, normalizeRole } from '@/lib/permissions';
 import { isJsonRequest, isSameOriginRequest } from '@/lib/supabase/request-guard';
+import { writeAdminAudit } from '@/lib/supabase/admin-audit';
 
 const ASSIGNABLE_ROLES = ['owner', 'admin', 'accountant', 'cashier', 'viewer'] as const;
 
@@ -157,6 +158,18 @@ export async function POST(req: Request) {
       '[audit] admin.invite',
       JSON.stringify({ actor: user.id, actorRole: callerRole, target: newId ?? null, role, creation }),
     );
+    await writeAdminAudit(admin, {
+      action: 'INSERT',
+      entityId: newId ?? null,
+      entityLabel: 'مستخدم جديد',
+      summary:
+        creation === 'direct'
+          ? `أُنشئ حساب جديد بدور (${role}) بكلمة مرور عيّنها المسؤول`
+          : `أُرسلت دعوة لحساب جديد بدور (${role})`,
+      actorId: user.id,
+      actorRole: callerRole,
+      metadata: { event: 'admin.invite', role, creation },
+    });
 
     return NextResponse.json({ ok: true });
   } catch (e) {

@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
+import { clearUserCache } from '@/components/pwa/register-sw';
 
 export function UserMenu() {
   const supabase = useSupabase();
@@ -28,6 +29,9 @@ export function UserMenu() {
       toast.error('فشل تسجيل الخروج');
       return;
     }
+    // the SIGNED_OUT listener also does this; clearing here as well means a shared device never shows
+    // the previous user's cached pages even if that listener has not run yet
+    clearUserCache();
     router.push('/login');
   }
 
