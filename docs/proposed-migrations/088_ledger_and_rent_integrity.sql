@@ -1,5 +1,5 @@
 -- ============================================================================
--- 088 (PROPOSED — NOT APPLIED) — ledger and rent integrity: edited payments keep their months, allocations survive,
+-- 088 (APPLIED to production on 2026-12-10, recorded as 088_ledger_and_rent_integrity) — ledger and rent integrity: edited payments keep their months, allocations survive,
 -- closed years report and close correctly, concurrent clicks cannot double-collect, plus the advisor findings that are
 -- safe to fix in place. Applies AFTER 078–087 (production = repository migrations + 078, 080–087).
 -- Found by the audit on the isolated replica; replayed by

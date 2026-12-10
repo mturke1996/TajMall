@@ -15,7 +15,7 @@
  * Exit code is 1 when any check fails.
  */
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
-import { resolve, join } from 'node:path';
+import { resolve, join, sep } from 'node:path';
 import { createReplica, actAs } from './lib/pglite-replica.mjs';
 
 const args = process.argv.slice(2);
@@ -261,19 +261,32 @@ await su();
     && n(await val(`SELECT count(*) FROM pg_proc p, aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a WHERE p.proname = 'zz_probe_default_acl' AND a.grantee = 0`)) === 0);
   await db.exec(`DROP FUNCTION public.zz_probe_default_acl()`);
 
-  // every RPC the app calls from src/ is still executable by authenticated
+  // every RPC the app calls from src/ is still executable by authenticated — except the few that only server routes
+  // call with the service key: those stay closed to authenticated (085) and must be executable by service_role
+  const SERVICE_ONLY_RPCS = new Map([
+    ['write_audit_log', ['src/lib/supabase/admin-audit.ts']],
+  ]);
   const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : /\.(ts|tsx)$/.test(f) ? [p] : []; });
-  const used = new Set();
-  for (const f of walk('src')) for (const m of readFileSync(f, 'utf8').matchAll(/\.rpc\(\s*['"`]([a-z_0-9]+)['"`]/g)) used.add(m[1]);
-  for (const m of readFileSync('src/lib/db/queries.ts', 'utf8').matchAll(/"create_contact"/g)) used.add('create_contact');
-  const existing = new Set((await rows(`SELECT DISTINCT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace`)).map((r) => r.proname));
-  const missing = [];
-  for (const name of used) {
-    if (!existing.has(name)) continue;
-    const ok = await val(`SELECT bool_and(has_function_privilege('authenticated', p.oid, 'EXECUTE')) FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname = $1`, [name]);
-    if (!ok) missing.push(name);
+  const used = new Map();
+  for (const f of walk('src')) for (const m of readFileSync(f, 'utf8').matchAll(/\.rpc\(\s*['"`]([a-z_0-9]+)['"`]/g)) {
+    used.set(m[1], [...(used.get(m[1]) ?? []), f.split(sep).join('/')]);
   }
-  check('grants', `all ${[...used].filter((x) => existing.has(x)).length} RPCs the app calls are still executable by authenticated`, missing.length === 0, missing.join(', '));
+  for (const m of readFileSync('src/lib/db/queries.ts', 'utf8').matchAll(/"create_contact"/g)) used.set('create_contact', ['src/lib/db/queries.ts']);
+  const existing = new Set((await rows(`SELECT DISTINCT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace`)).map((r) => r.proname));
+  const executable = (role, name) => val(`SELECT bool_and(has_function_privilege($1, p.oid, 'EXECUTE')) FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname = $2`, [role, name]);
+  const missing = [];
+  for (const name of used.keys()) {
+    if (!existing.has(name) || SERVICE_ONLY_RPCS.has(name)) continue;
+    if (!(await executable('authenticated', name))) missing.push(name);
+  }
+  const appRpcs = [...used.keys()].filter((x) => existing.has(x) && !SERVICE_ONLY_RPCS.has(x)).length;
+  check('grants', `all ${appRpcs} RPCs the app calls with the user's session are still executable by authenticated`, missing.length === 0, missing.join(', '));
+  for (const [name, allowed] of SERVICE_ONLY_RPCS) {
+    const strays = (used.get(name) ?? []).filter((f) => !allowed.includes(f));
+    check('grants', `${name} is called only from the service-key helper (${allowed.join(', ')})`, strays.length === 0, strays.join(', '));
+    check('grants', `${name} stays closed to authenticated and executable by service_role`,
+      (await executable('authenticated', name)) === false && (await executable('service_role', name)) === true);
+  }
 }
 
 // ── 4. search_path ──────────────────────────────────────────────────────────
