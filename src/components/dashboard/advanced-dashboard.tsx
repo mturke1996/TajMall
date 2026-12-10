@@ -256,8 +256,10 @@ export function AdvancedDashboard() {
   const greeting = useSyncExternalStore(noSubscription, greetingNow, () => '');
   const openTx = useTxDialog((st) => st.open);
   const { can, loading: permLoading } = usePermission();
+  // today in Libya, not on the device's clock: a phone set to another zone must not show another month or year
+  const today = todayISODate();
+  const year = Number(today.slice(0, 4));
   const now = new Date();
-  const year = now.getFullYear();
   // the income statement (accrual: rent counted in the month it is due) beside the cash figures
   const { data: pnl, isLoading: pnlLoading, isError: pnlError } = useProfitLoss(year, 'year');
   const accrual = useMemo(() => {
@@ -272,7 +274,7 @@ export function AdvancedDashboard() {
 
   const s = stats ?? { totalRevenue: 0, totalExpense: 0, netProfit: 0, totalCashboxBalance: 0, topExpenseCategories: [] };
   // monthlyData[0] is the latest month that has posted rows, which is last month until the first posting of this one
-  const thisMonth = todayISODate(now).slice(0, 7);
+  const thisMonth = today.slice(0, 7);
   const currentMonth = monthlyData.find((m) => m.month_label === thisMonth);
   const monthRevenue = currentMonth ? Number(currentMonth.revenue_total) : 0;
   const monthExpense = currentMonth ? Number(currentMonth.expense_total) : 0;

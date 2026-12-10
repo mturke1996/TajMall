@@ -6,8 +6,6 @@ import {
   Plus,
   Scale,
   Loader2,
-  Calendar,
-  DollarSign,
 } from 'lucide-react';
 import { MallPanelToolbar } from '@/components/mall/panel-toolbar';
 import { WriteGuard } from '@/components/auth/write-guard';
@@ -36,8 +34,9 @@ import { toast } from 'sonner';
 import { ContractExpiryAlerts, whenText } from '@/components/mall/contract-expiry-alerts';
 import { LeaseSettlementDialog, type SettlementRequest } from '@/components/mall/lease-settlement-dialog';
 import { daysBetween } from '@/lib/mall-dates';
-import { cn, formatMoney, formatDate, todayISODate } from '@/lib/utils';
-import { useContacts } from '@/lib/db/queries';
+import { cn, formatMoney, formatDate, parseAmountInput, preferredCashboxId, todayISODate } from '@/lib/utils';
+import { useCashboxes, useContacts } from '@/lib/db/queries';
+import { MoneyField } from '@/components/contacts/form/fields';
 import { friendlyError } from '@/lib/user-messages';
 import {
   useLeaseContracts,
@@ -49,6 +48,7 @@ export function MallContractsPanel() {
   const { data: contracts = [], isLoading, isError, error, refetch } = useLeaseContracts();
   const { data: contacts = [] } = useContacts();
   const { data: units = [] } = useMallUnits();
+  const { data: cashboxes = [] } = useCashboxes();
 
   const createContract = useCreateLeaseContract();
 
@@ -62,7 +62,31 @@ export function MallContractsPanel() {
   const [monthlyRent, setMonthlyRent] = useState('');
   const [servicesAmount, setServicesAmount] = useState('0');
   const [depositAmount, setDepositAmount] = useState('0');
+  const [depositCashboxChoice, setDepositCashboxChoice] = useState('');
+  const [showErrors, setShowErrors] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // amounts as typed (Arabic digits and separators included); NaN when unreadable
+  const rentValue = parseAmountInput(monthlyRent);
+  const servicesValue = parseAmountInput(servicesAmount);
+  const depositValue = parseAmountInput(depositAmount);
+  const amountErrors = {
+    rent:
+      monthlyRent.trim() === ''
+        ? 'أدخل قيمة الإيجار الشهري'
+        : !Number.isFinite(rentValue)
+          ? 'مبلغ غير صالح: أرقام فقط، وثلاث خانات عشرية على الأكثر'
+          : rentValue <= 0
+            ? 'الإيجار الشهري يجب أن يكون أكبر من صفر'
+            : null,
+    services: !Number.isFinite(servicesValue) ? 'مبلغ غير صالح: صفر أو أكثر، وثلاث خانات عشرية على الأكثر' : null,
+    deposit: !Number.isFinite(depositValue) ? 'مبلغ غير صالح: صفر أو أكثر، وثلاث خانات عشرية على الأكثر' : null,
+  };
+  const hasDeposit = Number.isFinite(depositValue) && depositValue > 0;
+  const depositCashboxId =
+    (depositCashboxChoice && cashboxes.some((c) => c.id === depositCashboxChoice) ? depositCashboxChoice : '') ||
+    preferredCashboxId(cashboxes);
+  const depositCashbox = cashboxes.find((c) => c.id === depositCashboxId);
 
   // Filter available tenants (kind = 'TENANT')
   const tenants = useMemo(() => {
@@ -73,6 +97,8 @@ export function MallContractsPanel() {
   const availableUnits = useMemo(() => {
     return units.filter((u) => u.status === 'AVAILABLE');
   }, [units]);
+  // a unit leased meanwhile (the list refetches after a failed attempt) is no longer a choice
+  const selectedUnitId = availableUnits.some((u) => u.id === unitId) ? unitId : '';
 
   const handleOpenCreate = () => {
     setTenantId('');
@@ -82,6 +108,8 @@ export function MallContractsPanel() {
     setMonthlyRent('');
     setServicesAmount('0');
     setDepositAmount('0');
+    setDepositCashboxChoice('');
+    setShowErrors(false);
     setIsOpen(true);
   };
 
@@ -91,31 +119,41 @@ export function MallContractsPanel() {
       toast.error('اختر المستأجر');
       return;
     }
-    if (!unitId) {
+    if (!selectedUnitId) {
       toast.error(availableUnits.length === 0 ? 'لا توجد محلات متاحة' : 'اختر المحل');
       return;
     }
-    if (!startDate || !endDate || !monthlyRent) return;
+    if (!startDate || !endDate) return;
+    if (amountErrors.rent || amountErrors.services || amountErrors.deposit) {
+      setShowErrors(true);
+      return;
+    }
+    if (hasDeposit && !depositCashboxId) {
+      toast.error('لا توجد خزينة نشطة لاستلام التأمين');
+      return;
+    }
     // ISO dates compare correctly as text; an end before the start would never generate a charge
     if (endDate < startDate) {
       toast.error('تاريخ انتهاء العقد قبل تاريخ بدئه');
       return;
     }
 
+    if (isSubmitting) return;
     setIsSubmitting(true);
     try {
       await createContract.mutateAsync({
         tenant_id: tenantId,
-        unit_id: unitId,
+        unit_id: selectedUnitId,
         start_date: startDate,
         end_date: endDate,
-        monthly_rent: monthlyRent,
-        services_amount: servicesAmount,
-        deposit_amount: depositAmount,
+        monthly_rent: String(rentValue),
+        services_amount: String(servicesValue),
+        deposit_amount: String(depositValue),
         status: 'ACTIVE',
+        deposit_cashbox_id: hasDeposit ? depositCashboxId : null,
       });
       setIsOpen(false);
-    } catch (err) {
+    } catch {
       // already handled by hook toast
     } finally {
       setIsSubmitting(false);
@@ -353,7 +391,7 @@ export function MallContractsPanel() {
 
             <div className="space-y-2">
               <Label htmlFor="unit">المحل التجاري</Label>
-              <Select value={unitId} onValueChange={setUnitId}>
+              <Select value={selectedUnitId} onValueChange={setUnitId}>
                 <SelectTrigger id="unit">
                   <SelectValue placeholder="اختر محلاً تجارياً متاحاً" />
                 </SelectTrigger>
@@ -391,48 +429,55 @@ export function MallContractsPanel() {
               </div>
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="rent">قيمة الإيجار الشهري</Label>
-              <div className="relative">
-                <Input
-                  id="rent"
-                  type="number"
-                  placeholder="0.00"
-                  value={monthlyRent}
-                  onChange={(e) => setMonthlyRent(e.target.value)}
-                  className="ps-8"
-                  required
-                />
-                <DollarSign className="absolute inset-s-3 top-2.5 h-4.5 w-4.5 text-muted-foreground" />
-              </div>
-            </div>
+            <MoneyField
+              id="rent"
+              label="قيمة الإيجار الشهري (د.ل)"
+              placeholder="0.000"
+              required
+              value={monthlyRent}
+              onChange={setMonthlyRent}
+              error={showErrors ? amountErrors.rent : null}
+            />
 
             <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="services">رسوم الصيانة والخدمات الشهرية</Label>
-                <Input
-                  id="services"
-                  type="number"
-                  placeholder="0.00"
-                  value={servicesAmount}
-                  onChange={(e) => setServicesAmount(e.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="deposit">مبلغ التأمين (مسترد عند الإخلاء)</Label>
-                <Input
-                  id="deposit"
-                  type="number"
-                  placeholder="0.00"
-                  value={depositAmount}
-                  onChange={(e) => setDepositAmount(e.target.value)}
-                />
-              </div>
+              <MoneyField
+                id="services"
+                label="رسوم الصيانة والخدمات الشهرية (د.ل)"
+                placeholder="0.000"
+                value={servicesAmount}
+                onChange={setServicesAmount}
+                error={showErrors ? amountErrors.services : null}
+              />
+              <MoneyField
+                id="deposit"
+                label="مبلغ التأمين (د.ل)، مسترد عند الإخلاء"
+                placeholder="0.000"
+                value={depositAmount}
+                onChange={setDepositAmount}
+                error={showErrors ? amountErrors.deposit : null}
+              />
             </div>
-            {Number(depositAmount) > 0 && (
-              <p className="text-[12px] text-ink-mute">
-                يُسجَّل التأمين قبضاً نقدياً مرحَّلاً في أول خزينة نشطة بتاريخ بدء العقد. إن كان مسجّلاً في الدفاتر من قبل فاتركه صفراً.
-              </p>
+            {hasDeposit && (
+              <div className="space-y-2">
+                <Label htmlFor="deposit-cashbox">خزينة استلام التأمين</Label>
+                <Select value={depositCashboxId} onValueChange={setDepositCashboxChoice}>
+                  <SelectTrigger id="deposit-cashbox">
+                    <SelectValue placeholder={cashboxes.length ? 'اختر الخزينة' : 'لا توجد خزينة نشطة'} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {cashboxes.map((cb) => (
+                      <SelectItem key={cb.id} value={cb.id}>
+                        {cb.name_ar}
+                        {cb.bank_name ? ` · ${cb.bank_name}` : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-[12px] text-ink-mute">
+                  يُسجَّل التأمين قبضاً مرحَّلاً في {depositCashbox?.name_ar ?? 'الخزينة المختارة'} بتاريخ بدء العقد
+                  {depositCashbox?.kind === 'BANK' ? ' (تحويل مصرفي)' : ''}. إن كان مسجّلاً في الدفاتر من قبل فاتركه صفراً.
+                </p>
+              </div>
             )}
 
             <DialogFooter className="gap-2 pt-4">

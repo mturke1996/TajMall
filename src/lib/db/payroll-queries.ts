@@ -252,11 +252,16 @@ export function usePayrollAdjustments(month: string | null) {
     retry: noRetryWhenMissing,
     queryFn: async () => {
       const supabase = createSupabaseBrowserClient();
-      let q = supabase.from("payroll_adjustments").select("*").order("created_at", { ascending: false });
-      if (month) q = q.eq("period_month", month);
-      const { data, error } = await q;
-      if (error) throw error;
-      return (data as PayrollAdjustment[]) ?? [];
+      // page by page: PostgREST stops at 1000 rows, and every adjustment counts in the month's totals
+      return fetchAllPages<PayrollAdjustment>((from, to) => {
+        let q = supabase
+          .from("payroll_adjustments")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: true });
+        if (month) q = q.eq("period_month", month);
+        return q.range(from, to);
+      });
     },
   });
 }
@@ -268,12 +273,14 @@ export function usePayrollAdvances(enabled = true) {
     retry: noRetryWhenMissing,
     queryFn: async () => {
       const supabase = createSupabaseBrowserClient();
-      const { data, error } = await supabase
-        .from("payroll_advances_status")
-        .select("*")
-        .order("issued_on", { ascending: false });
-      if (error) throw error;
-      return (data as PayrollAdvance[]) ?? [];
+      return fetchAllPages<PayrollAdvance>((from, to) =>
+        supabase
+          .from("payroll_advances_status")
+          .select("*")
+          .order("issued_on", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to),
+      );
     },
   });
 }

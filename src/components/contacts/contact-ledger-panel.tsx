@@ -135,7 +135,7 @@ export function ContactTransactionsList({
         </EmptyBlock>
       ) : (
         <div className="p-3 sm:p-4">
-          <MovementsTable rows={rows} isFiltered={filtered} />
+          <MovementsTable rows={rows} isFiltered={filtered} resetKey={`${side}|${query.trim()}`} />
         </div>
       )}
     </Card>

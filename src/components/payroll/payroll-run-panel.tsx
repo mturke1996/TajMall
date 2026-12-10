@@ -429,6 +429,7 @@ export function PayrollRunPanel({
             tableId="payroll-run-lines"
             caption={`كشف رواتب ${formatMonthKeyAr(month)} بحسب الموظف`}
             data={lines}
+            resetKey={month}
             columns={columns}
             getRowId={(l) => l.id}
             loading={isLoading}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -46,17 +46,23 @@ export function RecordSalaryPaymentDialog({ employee, open, onOpenChange, onSucc
 
   // The form starts over when the dialog opens for an employee, not whenever the caller renders again or the
   // cashbox list refreshes: a typed amount must survive both.
-  const employeeId = employee?.id ?? null;
-  useEffect(() => {
-    if (open && employeeId) {
+  // (state adjusted while rendering, keyed on the employee's id: a refetched row with the same id keeps the form)
+  const formKey = open && employee ? employee.id : null;
+  const [shownKey, setShownKey] = useState<string | null>(null);
+  if (formKey !== shownKey) {
+    setShownKey(formKey);
+    if (formKey) {
       setPaymentAmount(salary > 0 ? String(salary) : '');
       setPaymentDate(todayISODate());
       setCashboxChoice('');
       setError(null);
     }
-  }, [open, employeeId, salary]);
+  }
   // the cashbox is the one picked, else the preferred one of whatever list has arrived
   const cashboxId = cashboxChoice || preferredCashboxId(cashboxes);
+  // a salary paid from a bank account is a transfer, from a card account a card payment; from a cash box, cash
+  const cashboxKind = cashboxes.find((c) => c.id === cashboxId)?.kind;
+  const method = cashboxKind === 'BANK' ? 'TRANSFER' : cashboxKind === 'CARD' ? 'CARD' : 'CASH';
 
   const amount = parseAmountInput(paymentAmount);
   const invalid = !employee || !Number.isFinite(amount) || amount <= 0 || !paymentDate || !cashboxId;
@@ -79,7 +85,7 @@ export function RecordSalaryPaymentDialog({ employee, open, onOpenChange, onSucc
       await createTransaction.mutateAsync({
         kind: 'EXPENSE',
         amount,
-        method: 'CASH',
+        method,
         category_id: expenseCat.id,
         cashbox_id: cashboxId,
         tx_date: paymentDate,

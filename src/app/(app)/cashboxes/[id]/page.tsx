@@ -26,6 +26,7 @@ import { CashboxTransferDialog } from '@/components/cashboxes/cashbox-transfer-d
 import {
   LEDGER_KIND_LABELS,
   useCashboxLedger,
+  LEDGER_ROW_CAP,
   useSetLedgerEventReconciled,
   type CashboxLedgerRow,
 } from '@/lib/db/cashbox-queries';
@@ -171,6 +172,15 @@ export default function CashboxLedgerPage() {
       />
 
       <div className="flex flex-col gap-6 px-4 py-5 sm:px-5 sm:py-7 md:px-8 md:py-10">
+        {ledger.truncated ? (
+          <div role="alert" className="rounded-lg border border-warning-line bg-warning-soft px-4 py-3 text-[13px] text-warning-ink">
+            <p className="font-semibold">السجل أطول من أن يُعرض كاملاً</p>
+            <p className="mt-0.5">
+              عُرضت أحدث {LEDGER_ROW_CAP.toLocaleString('en-US')} حركة فقط. إجمالي الوارد والصادر والرصيد المطابق أدناه
+              يشمل الحركات المعروضة وحدها؛ الرصيد الحالي والافتتاحي صحيحان. استخدم التقارير المحاسبية لفترة محددة.
+            </p>
+          </div>
+        ) : null}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div className="surface p-4 col-span-2 lg:col-span-1">
             <div className="flex items-center gap-3">

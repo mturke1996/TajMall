@@ -721,12 +721,17 @@ export function PayLineDialog({
   const [error, setError] = useState<string | null>(null);
   const outstanding = Number(line?.outstanding) || 0;
 
-  useEffect(() => {
-    if (open && line) {
+  // A fresh form when the dialog opens on a line, keyed on the line's id: a refetch that hands a new object for
+  // the same line (after another payment elsewhere, say) must not overwrite what is being typed.
+  const formKey = open && line ? line.id : null;
+  const [shownKey, setShownKey] = useState<string | null>(null);
+  if (formKey !== shownKey) {
+    setShownKey(formKey);
+    if (formKey && line) {
       setAmount(String(round3(Number(line.outstanding) || 0)));
       setError(null);
     }
-  }, [open, line]);
+  }
 
   const amountValue = parseAmount(amount);
   const invalid =
@@ -800,37 +805,72 @@ export function PayAllDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const payMany = usePayPayrollLines();
+  const sending = useRef(false);
   const { cashboxes, values, setValues } = usePaymentValues(open);
   const [done, setDone] = useState(0);
   const [failures, setFailures] = useState<Array<{ lineId: string; name: string; message: string }>>([]);
+  const [error, setError] = useState<string | null>(null);
+  // Lines paid in this dialog, against the list they were paid from: until the refetched list arrives (a new
+  // `lines` array) the old one still shows them outstanding, and a retry must not pay them a second time.
+  const [paid, setPaid] = useState<{ from: PayrollRunLine[]; ids: ReadonlySet<string> } | null>(null);
 
-  const due = useMemo(() => lines.filter((l) => (Number(l.outstanding) || 0) >= 0.0005), [lines]);
+  const due = useMemo(() => {
+    const skip = paid && paid.from === lines ? paid.ids : null;
+    return lines.filter((l) => (Number(l.outstanding) || 0) >= 0.0005 && !skip?.has(l.id));
+  }, [lines, paid]);
   const total = due.reduce((s, l) => s + (Number(l.outstanding) || 0), 0);
 
-  useEffect(() => {
-    if (!open) return;
-    setDone(0);
-    setFailures([]);
-  }, [open]);
+  // a fresh dialog each time it opens (state adjusted while rendering, not in an effect)
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setDone(0);
+      setFailures([]);
+      setError(null);
+      setPaid(null);
+    }
+  }
 
   async function submit() {
+    if (sending.current || due.length === 0) return;
+    sending.current = true;
+    const batch = due;
+    const from = lines;
     setDone(0);
     setFailures([]);
-    const results = await payMany.mutateAsync({
-      lines: due.map((l) => ({ lineId: l.id, amount: round3(Number(l.outstanding)) })),
-      ...values,
-      onProgress: setDone,
-    });
-    const names = new Map(due.map((l) => [l.id, l.employee_name]));
-    const failed = results
-      .filter((r) => !r.ok)
-      .map((r) => ({ lineId: r.lineId, name: names.get(r.lineId) ?? '', message: r.message ?? '' }));
-    setFailures(failed);
-    if (failed.length === 0) {
-      toast.success(`صُرفت رواتب ${formatMonthKeyAr(month)}`, { description: arabicCount(results.length, ['موظف واحد', 'موظفان', 'موظفين', 'موظفاً']) });
-      onOpenChange(false);
-    } else {
-      toast.error(`لم يُصرف راتب ${failed.length} من ${results.length}`, { description: 'صُرفت البقية؛ صحّح السبب ثم أعد المحاولة' });
+    setError(null);
+    try {
+      const results = await payMany.mutateAsync({
+        lines: batch.map((l) => ({ lineId: l.id, amount: round3(Number(l.outstanding)) })),
+        ...values,
+        onProgress: setDone,
+      });
+      const succeeded = results.filter((r) => r.ok).map((r) => r.lineId);
+      if (succeeded.length) {
+        setPaid((prev) => ({
+          from,
+          ids: new Set([...(prev && prev.from === from ? prev.ids : []), ...succeeded]),
+        }));
+      }
+      const names = new Map(batch.map((l) => [l.id, l.employee_name]));
+      const failed = results
+        .filter((r) => !r.ok)
+        .map((r) => ({ lineId: r.lineId, name: names.get(r.lineId) ?? '', message: r.message ?? '' }));
+      setFailures(failed);
+      if (failed.length === 0) {
+        toast.success(`صُرفت رواتب ${formatMonthKeyAr(month)}`, { description: arabicCount(results.length, ['موظف واحد', 'موظفان', 'موظفين', 'موظفاً']) });
+        onOpenChange(false);
+      } else {
+        toast.error(`لم يُصرف راتب ${failed.length} من ${results.length}`, { description: 'صُرفت البقية؛ صحّح السبب ثم أعد المحاولة' });
+      }
+    } catch (e) {
+      // some lines may have been paid before the failure and it is not known which: hold the whole batch back
+      // until the refetched list (onSettled) says what is still owed
+      setPaid({ from, ids: new Set(batch.map((l) => l.id)) });
+      setError(`${payrollErrorMessage(e)}. يُحدَّث الكشف الآن، ثم يمكن إعادة المحاولة لما بقي دون صرف.`);
+    } finally {
+      sending.current = false;
     }
   }
 
@@ -846,6 +886,7 @@ export function PayAllDialog({
       submitLabel={busy ? `جارٍ الصرف ${done}/${due.length}` : failures.length ? `أعد المحاولة (${due.length})` : `اصرف ${arabicCount(due.length, ['راتباً واحداً', 'راتبين', 'رواتب', 'راتباً'])}`}
       onSubmit={submit}
       submitDisabled={!values.cashboxId || due.length === 0}
+      error={error}
     >
       <Summary
         rows={[

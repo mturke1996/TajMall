@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useContacts, useUpdateContact, useDeleteContact } from '@/lib/db/queries';
 import { toast } from 'sonner';
+import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { ContactKind, ContactRow } from '@/lib/db/types';
 import {
   type ContactFormState,
@@ -197,10 +198,15 @@ export function useContactsDirectory(options?: {
     });
     if (!ok) return;
     setApproving(true);
+    const supabase = createSupabaseBrowserClient();
     let done = 0;
     for (const c of targets) {
       try {
-        await updateContact.mutateAsync({ id: c.id, notes: withRole(c.notes, 'LANDLORD') });
+        // the notes as they are now, not as the list cached them: someone may have edited the file since it loaded
+        const { data: current, error: readErr } = await supabase.from('contacts').select('notes').eq('id', c.id).maybeSingle();
+        if (readErr) throw readErr;
+        if (!current) throw new Error('contact no longer exists');
+        await updateContact.mutateAsync({ id: c.id, notes: withRole(current.notes as string | null, 'LANDLORD') });
         done += 1;
       } catch (err) {
         console.error('[contacts] landlord approval failed', c.id, err);

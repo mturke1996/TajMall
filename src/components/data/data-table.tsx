@@ -89,6 +89,11 @@ export type DataTableProps<T> = {
   /** Extra controls rendered next to the column/density buttons. */
   toolbar?: ReactNode;
   caption?: string;
+  /**
+   * Changes when the page's filters change (search text, tab, date preset…): the table then goes back to the
+   * first page. Rows arriving or leaving for any other reason (a refetch, a deleted row) keep the page.
+   */
+  resetKey?: string | number;
 };
 
 const DENSITY_CELL: Record<Density, string> = {
@@ -115,6 +120,7 @@ export function DataTable<T>({
   rowClassName,
   toolbar,
   caption,
+  resetKey,
 }: DataTableProps<T>) {
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
   const [columnVisibility, setColumnVisibility] = usePersistedState<VisibilityState>(
@@ -123,7 +129,17 @@ export function DataTable<T>({
   );
   const [density, setDensity] = usePersistedState<Density>(`table:${tableId}:density`, 'comfortable');
   const [pageSize, setPageSize] = usePersistedState<number>(`table:${tableId}:pageSize`, defaultPageSize);
-  const [pageIndex, setPageIndex] = useState(0);
+  const [pageIndexState, setPageIndex] = useState(0);
+  // fewer rows than before (a deleted row, a narrower result) never leave the user past the last page
+  const pageCount = Math.max(1, Math.ceil(data.length / pageSize));
+  const pageIndex = Math.min(pageIndexState, pageCount - 1);
+
+  // New filters start from the first page (state adjusted while rendering, not in an effect).
+  const [seenResetKey, setSeenResetKey] = useState(resetKey);
+  if (resetKey !== seenResetKey) {
+    setSeenResetKey(resetKey);
+    if (!highlightId) setPageIndex(0);
+  }
   // Both layouts are rendered and CSS shows one (lg = 1024px). A row's DOM id goes only on the
   // visible layout, so ids stay unique and deep links (?highlight=) scroll to the row people see.
   const isDesktop = useMediaQuery('(min-width: 1024px)');
@@ -153,18 +169,6 @@ export function DataTable<T>({
   });
 
   const sortedRows = table.getSortedRowModel().rows;
-  const pageCount = Math.max(1, Math.ceil(sortedRows.length / pageSize));
-
-  // A different result set (search, tab, date) starts from the first page.
-  useEffect(() => {
-    if (!highlightId) setPageIndex(0);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data.length]);
-
-  // New filters or a smaller result set must never leave the user on an empty page.
-  useEffect(() => {
-    if (pageIndex > pageCount - 1) setPageIndex(pageCount - 1);
-  }, [pageIndex, pageCount]);
 
   // A deep link (?highlight=id) opens the page that contains the row.
   useEffect(() => {

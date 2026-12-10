@@ -228,6 +228,7 @@ export function PayrollAdjustmentsPanel({
           tableId="payroll-adjustments"
           caption={`مكافآت وخصومات ${formatMonthKeyAr(month)}`}
           data={filtered}
+          resetKey={`${month}|${filter}`}
           columns={columns}
           getRowId={(r) => r.id}
           loading={isLoading}

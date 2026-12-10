@@ -13,7 +13,7 @@ import type {
   TenantChargeWithRelations,
   AccountMappingRow
 } from './types';
-import { formatMoney, todayISODate } from '@/lib/utils';
+import { formatMoney, preferredCashboxId, todayISODate } from '@/lib/utils';
 import { invalidateMoneyQueries } from '@/lib/db/invalidate';
 import { friendlyError } from '@/lib/user-messages';
 import { fetchAllPages } from '@/lib/db/fetch-all';
@@ -306,148 +306,194 @@ export function useTenantLeaseContracts(tenantId: string | undefined) {
   });
 }
 
+/** The method a receipt into this cash box is recorded with: a bank account takes a transfer, a card terminal a card. */
+function methodForCashboxKind(kind: string | null | undefined): 'CASH' | 'TRANSFER' | 'CARD' {
+  if (kind === 'BANK') return 'TRANSFER';
+  if (kind === 'CARD') return 'CARD';
+  return 'CASH';
+}
+
+export type CreateLeaseContractInput = Omit<LeaseContractRow, 'id' | 'created_at' | 'updated_at'> & {
+  /** where a deposit above zero is received; the preferred cash box when left out */
+  deposit_cashbox_id?: string | null;
+};
+
+/** An error whose rollback did not finish: its message already says what is left to clean up by hand. */
+class LeaseRollbackError extends Error {
+  readonly rollbackIncomplete = true;
+}
+
 export function useCreateLeaseContract() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (input: Omit<LeaseContractRow, 'id' | 'created_at' | 'updated_at'>) => {
+    mutationFn: async ({ deposit_cashbox_id, ...input }: CreateLeaseContractInput) => {
       const supabase = createSupabaseBrowserClient();
+      const depositAmount = Number(input.deposit_amount) || 0;
 
-      // 1. Insert contract
+      // ── Reads first: nothing is written until every check has passed ──
+      const { data: unit, error: unitSelErr } = await supabase
+        .from('mall_units')
+        .select('unit_number, floor, status')
+        .eq('id', input.unit_id)
+        .maybeSingle();
+      if (unitSelErr) throw unitSelErr;
+      if (!unit) throw new Error('المحل المختار لم يعد موجوداً. حدّث الصفحة واختر محلاً آخر.');
+      if (unit.status !== 'AVAILABLE') {
+        throw new Error(`المحل ${unit.unit_number} لم يعد متاحاً (ربما وُثّق له عقد للتو). حدّث الصفحة واختر محلاً متاحاً.`);
+      }
+
+      const { data: contactBefore, error: contactSelErr } = await supabase
+        .from('contacts')
+        .select('monthly_rent, shop_number, floor')
+        .eq('id', input.tenant_id)
+        .maybeSingle();
+      if (contactSelErr) throw contactSelErr;
+      if (!contactBefore) throw new Error('المستأجر المختار لم يعد موجوداً. حدّث الصفحة ثم أعد المحاولة.');
+
+      let deposit: { categoryId: string; cashboxId: string; method: 'CASH' | 'TRANSFER' | 'CARD' } | null = null;
+      if (depositAmount > 0) {
+        const { data: cat, error: catErr } = await supabase
+          .from('categories')
+          .select('id')
+          .eq('code', 'LIA-DEP')
+          .maybeSingle();
+        if (catErr) throw catErr;
+        const { data: boxes, error: cashErr } = await supabase
+          .from('cashboxes')
+          .select('id, kind, code')
+          .eq('active', true)
+          .order('code');
+        if (cashErr) throw cashErr;
+        const list = (boxes ?? []) as Array<{ id: string; kind: string; code: string | null }>;
+        const box = deposit_cashbox_id
+          ? list.find((b) => b.id === deposit_cashbox_id)
+          : list.find((b) => b.id === preferredCashboxId(list));
+        if (!cat) throw new Error('لا يمكن تسجيل تأمين العقد: بند LIA-DEP غير موجود في دليل البنود.');
+        if (!box) {
+          throw new Error(
+            deposit_cashbox_id
+              ? 'الخزينة المختارة لاستلام التأمين لم تعد نشطة. اختر خزينة أخرى.'
+              : 'لا يمكن تسجيل تأمين العقد: لا توجد خزينة نشطة.',
+          );
+        }
+        deposit = { categoryId: cat.id, cashboxId: box.id, method: methodForCashboxKind(box.kind) };
+      }
+
+      // ── Writes, each one undone in reverse order if a later one fails ──
+      let contractId: string | null = null;
+      let unitMarked = false;
+      let contactSynced = false;
+
+      const rollbackLease = async (): Promise<{ failed: string[]; remaining: string[] }> => {
+        const failed: string[] = [];
+        const remaining: string[] = [];
+        if (contactSynced) {
+          const { error } = await supabase
+            .from('contacts')
+            .update({
+              monthly_rent: contactBefore.monthly_rent ?? null,
+              shop_number: contactBefore.shop_number ?? null,
+              floor: contactBefore.floor ?? null,
+            })
+            .eq('id', input.tenant_id);
+          if (error) {
+            failed.push('إرجاع بيانات المستأجر');
+            remaining.push(
+              `أعد الإيجار الشهري ورقم المحل والدور في ملف المستأجر إلى ما كانت عليه (${contactBefore.monthly_rent ?? '—'} · ${contactBefore.shop_number ?? '—'} · ${contactBefore.floor ?? '—'})`,
+            );
+          }
+        }
+        if (unitMarked) {
+          const { data, error } = await supabase
+            .from('mall_units')
+            .update({ status: 'AVAILABLE' })
+            .eq('id', input.unit_id)
+            .select('id');
+          if (error || !data?.length) {
+            failed.push('إرجاع المحل إلى «متاح»');
+            remaining.push(`أعد حالة المحل ${unit.unit_number} إلى «متاح»`);
+          }
+        }
+        if (contractId) {
+          const { data, error } = await supabase
+            .from('lease_contracts')
+            .delete()
+            .eq('id', contractId)
+            .select('id');
+          if (error || !data?.length) {
+            failed.push('حذف العقد');
+            remaining.push(`احذف العقد غير المكتمل رقم ${contractId.slice(0, 8)} للمحل ${unit.unit_number}`);
+          }
+        }
+        return { failed, remaining };
+      };
+
+      const failWith = async (cause: unknown, step: string): Promise<never> => {
+        const { failed, remaining } = await rollbackLease();
+        if (!failed.length) throw cause;
+        throw new LeaseRollbackError(
+          `فشلت خطوة «${step}»: ${friendlyError(cause, 'خطأ غير معروف')} ` +
+            `ثم تعذّر التراجع عن: ${failed.join('، ')}. ` +
+            `ما يلزم تنظيفه يدوياً: ${remaining.join('؛ ')}.`,
+        );
+      };
+
+      // 1. the contract
       const { data: contract, error: err } = await supabase
         .from('lease_contracts')
         .insert(input)
         .select()
         .single();
       if (err) throw err;
+      contractId = contract.id as string;
 
-      let contactSynced = false;
-      let prevContact: {
-        monthly_rent: number | null;
-        shop_number: string | null;
-        floor: string | null;
-      } | null = null;
-
-      const rollbackLease = async () => {
-        if (contactSynced && prevContact) {
-          await supabase
-            .from('contacts')
-            .update({
-              monthly_rent: prevContact.monthly_rent,
-              shop_number: prevContact.shop_number,
-              floor: prevContact.floor,
-            })
-            .eq('id', input.tenant_id);
-        }
-        await supabase
-          .from('mall_units')
-          .update({ status: 'AVAILABLE' })
-          .eq('id', input.unit_id);
-        await supabase.from('lease_contracts').delete().eq('id', contract.id);
-      };
-
-      // 2. Mark unit as occupied
-      const { data: unit, error: unitSelErr } = await supabase
-        .from('mall_units')
-        .select('unit_number, floor')
-        .eq('id', input.unit_id)
-        .single();
-      if (unitSelErr) {
-        await supabase.from('lease_contracts').delete().eq('id', contract.id);
-        throw unitSelErr;
-      }
-
-      const { error: unitErr } = await supabase
+      // 2. the unit becomes occupied only if it is still available (another person may have leased it meanwhile)
+      const { data: marked, error: unitErr } = await supabase
         .from('mall_units')
         .update({ status: 'OCCUPIED' })
-        .eq('id', input.unit_id);
-      if (unitErr) {
-        await supabase.from('lease_contracts').delete().eq('id', contract.id);
-        throw unitErr;
+        .eq('id', input.unit_id)
+        .eq('status', 'AVAILABLE')
+        .select('id');
+      if (unitErr) return failWith(unitErr, 'تعليم المحل مشغولاً');
+      if (!marked?.length) {
+        return failWith(
+          new Error(`المحل ${unit.unit_number} لم يعد متاحاً (ربما وُثّق له عقد للتو). حدّث الصفحة واختر محلاً متاحاً.`),
+          'تعليم المحل مشغولاً',
+        );
       }
+      unitMarked = true;
 
-      // 2b. مزامنة بيانات الإيجار والمحل على ملف المستأجر
-      const { data: contactBefore, error: contactSelErr } = await supabase
-        .from('contacts')
-        .select('monthly_rent, shop_number, floor')
-        .eq('id', input.tenant_id)
-        .maybeSingle();
-      if (contactSelErr) {
-        await rollbackLease();
-        throw contactSelErr;
-      }
-      prevContact = {
-        monthly_rent: contactBefore?.monthly_rent ?? null,
-        shop_number: contactBefore?.shop_number ?? null,
-        floor: contactBefore?.floor ?? null,
-      };
-
+      // 3. the tenant's file carries the rent and the shop
       const { error: contactErr } = await supabase
         .from('contacts')
         .update({
           monthly_rent: input.monthly_rent,
-          shop_number: unit?.unit_number ?? null,
-          floor: unit?.floor ?? null,
+          shop_number: unit.unit_number ?? null,
+          floor: unit.floor ?? null,
         })
         .eq('id', input.tenant_id);
-      if (contactErr) {
-        await rollbackLease();
-        throw contactErr;
-      }
+      if (contactErr) return failWith(contactErr, 'تحديث بيانات المستأجر');
       contactSynced = true;
 
-      // 3. For security deposits: if deposit_amount > 0, generate a deposit transaction
-      // and let the DB triggers post it to journal_entries.
-      if (Number(input.deposit_amount) > 0) {
-        const depositCategoryCode = 'LIA-DEP';
-        const { data: cat, error: catErr } = await supabase
-          .from('categories')
-          .select('id')
-          .eq('code', depositCategoryCode)
-          .maybeSingle();
-        if (catErr) {
-          await rollbackLease();
-          throw catErr;
-        }
-
-        const { data: cashbox, error: cashErr } = await supabase
-          .from('cashboxes')
-          .select('id')
-          .eq('active', true)
-          .order('created_at')
-          .limit(1)
-          .maybeSingle();
-        if (cashErr) {
-          await rollbackLease();
-          throw cashErr;
-        }
-
-        if (!cat || !cashbox) {
-          await rollbackLease();
-          throw new Error(
-            'لا يمكن تسجيل تأمين العقد: بند LIA-DEP أو خزينة نشطة غير متوفرة',
-          );
-        }
-
+      // 4. the deposit last: once it is posted there is nothing after it that could fail
+      if (deposit) {
         const { data: auth } = await supabase.auth.getUser();
         const { error: depErr } = await supabase.from('transactions').insert({
           kind: 'REVENUE',
           status: 'POSTED',
-          method: 'CASH',
-          amount: Number(input.deposit_amount),
+          method: deposit.method,
+          amount: depositAmount,
           currency: 'LYD',
           tx_date: input.start_date,
-          description: `تأمين مستحق العقد رقم ${contract.id.slice(0, 8)} للمستأجر`,
-          category_id: cat.id,
-          cashbox_id: cashbox.id,
+          description: `تأمين مستحق العقد رقم ${contractId.slice(0, 8)} للمستأجر`,
+          category_id: deposit.categoryId,
+          cashbox_id: deposit.cashboxId,
           contact_id: input.tenant_id,
           contact_type: 'PAYER',
           created_by: auth?.user?.id ?? null,
           posted_at: new Date().toISOString(),
         });
-        if (depErr) {
-          await rollbackLease();
-          throw depErr;
-        }
+        if (depErr) return failWith(depErr, 'تسجيل تأمين العقد');
       }
 
       return contract as LeaseContractRow;
@@ -459,6 +505,14 @@ export function useCreateLeaseContract() {
       toast.success('تم توثيق عقد الإيجار بنجاح وتأمين المحل');
     },
     onError: (err: any) => {
+      // whatever happened, the unit list and contracts may have changed underneath the form
+      qc.invalidateQueries({ queryKey: mqk.leaseContracts });
+      qc.invalidateQueries({ queryKey: mqk.mallUnits });
+      if (err instanceof LeaseRollbackError) {
+        qc.invalidateQueries({ queryKey: ['contacts'] });
+        toast.error(err.message, { duration: Infinity, closeButton: true });
+        return;
+      }
       toast.error(friendlyError(err, 'فشل إنشاء عقد الإيجار'));
     }
   });

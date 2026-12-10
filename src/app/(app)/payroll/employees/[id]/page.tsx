@@ -7,7 +7,6 @@ import {
   Banknote,
   CalendarDays,
   CalendarPlus,
-  CircleDollarSign,
   Ellipsis,
   FileText,
   HandCoins,
@@ -287,7 +286,7 @@ export default function EmployeeProfilePage() {
     },
     {
       label: 'المستحق الآن',
-      icon: CircleDollarSign,
+      icon: Banknote,
       accent: 'red',
       value: parts.lines.missing || (!canManage && !canPay) ? null : kpis.due.total,
       tone: kpis.due.total > 0 ? 'bad' : 'plain',

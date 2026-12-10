@@ -171,20 +171,21 @@ function JournalMonthContent() {
 
   const { data: categories = [], isLoading: categoriesLoading } = useCategories();
   const { data: cashboxes = [] } = useCashboxes();
+  const [pdfModalOpen, setPdfModalOpen] = useState(false);
+  // the collections tab reads only the period on screen; the PDF dialog picks its own period, so it reads the
+  // full history, and only while it is open
+  const { startDate: windowStart, endDate: windowEnd } = reportPeriodDateRange(period);
   const {
-    data: allTransactions = [],
+    data: periodTransactions = [],
     isLoading: transactionsLoading,
     isError: transactionsError,
     error: transactionsErr,
-  } = useTransactions();
-  // One download serves the PDF dialog and the collections tab; a second REVENUE-only query
-  // paged through the whole transactions table again.
+  } = useTransactions(undefined, undefined, { from: windowStart, to: windowEnd });
+  const { data: allTransactions = [] } = useTransactions(undefined, undefined, { enabled: pdfModalOpen });
   const revenueTransactions = useMemo(
-    () => allTransactions.filter((t) => t.kind === 'REVENUE'),
-    [allTransactions],
+    () => periodTransactions.filter((t) => t.kind === 'REVENUE'),
+    [periodTransactions],
   );
-
-  const [pdfModalOpen, setPdfModalOpen] = useState(false);
 
   // Search & Status filters for Cash Collections Mode
   const [collectionSearch, setCollectionSearch] = useState('');

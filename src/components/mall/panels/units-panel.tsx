@@ -190,7 +190,11 @@ export function MallUnitsPanel() {
       confirmLabel: 'احذف المحل',
     });
     if (!ok) return;
-    await deleteUnit.mutateAsync(id);
+    try {
+      await deleteUnit.mutateAsync(id);
+    } catch {
+      // the hook already showed why the unit could not be deleted
+    }
   };
 
   /** Brings a unit's status flag in line with its leases. */
