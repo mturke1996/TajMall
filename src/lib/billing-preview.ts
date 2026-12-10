@@ -65,7 +65,8 @@ export type BillingMissingLine = {
 export type BillingPreview = BillingMonthStatus & {
   today: string;
   missingLines: BillingMissingLine[];
-  /** active leases that ended before this month: the run still bills them, so they are not counted above */
+  /** active leases that ended before this month: the run bills them until they are ended (the owner's rule), so they
+   *  are counted above, and named here so they can be ended or extended */
   endedActive: number;
   /** tenants whose rent is exempt this month (their service charge, if any, still counts above) */
   exemptTenants: number;
@@ -179,10 +180,7 @@ function evaluateMonth(month: string, active: BillingContract[], exempt: Set<str
     const start = day(c.start_date);
     const end = day(c.end_date);
     if (start && start > last) continue;
-    if (end && end < first) {
-      endedActive += 1;
-      continue;
-    }
+    if (end && end < first) endedActive += 1;
     running.push(c);
   }
 
@@ -393,9 +391,9 @@ export function billingRunBreakdown(r: BillingRunResult): string | null {
 
 /** Active leases past their end date: the run bills them, yet the preview does not count them. */
 export function billingEndedActiveNote(n: number): string {
-  if (n === 1) return 'عقد نشط انتهت مدته قبل هذا الشهر وليس ضمن العدّ، وقد يولّد النظام له مطالبة أيضاً.';
-  if (n === 2) return 'عقدان نشطان انتهت مدتهما قبل هذا الشهر وليسا ضمن العدّ، وقد يولّد النظام لهما مطالبة أيضاً.';
-  return `${arabicCount(n, ['', '', 'عقود نشطة', 'عقداً نشطاً'])} انتهت مدتها قبل هذا الشهر وليست ضمن العدّ، وقد يولّد النظام لها مطالبات أيضاً.`;
+  if (n === 1) return 'عقد نشط انتهت مدته قبل هذا الشهر، ويُفوتر حتى يُنهى أو تُمدَّد مدته.';
+  if (n === 2) return 'عقدان نشطان انتهت مدتهما قبل هذا الشهر، ويُفوتران حتى يُنهيا أو تُمدَّد مدتهما.';
+  return `${arabicCount(n, ['', '', 'عقود نشطة', 'عقداً نشطاً'])} انتهت مدتها قبل هذا الشهر، وتُفوتر حتى تُنهى أو تُمدَّد مدتها.`;
 }
 
 /** «بقي 3 عقود دون مطالبة» */

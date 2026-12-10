@@ -22,7 +22,7 @@
 --      were booked 1 = 1; generate_cash_transfer_reference was COUNT(*)+1 (the same TR- number after a delete).
 --   9. apply_cashbox_inventory compared a count dated in the past with TODAY's book balance, and accepted the same box
 --      twice in one count (two adjustments).
---  10. generate_monthly_charges kept billing an ACTIVE lease past its end date (087 added the start-date filter only).
+--  10. (left as it is) generate_monthly_charges bills an ACTIVE lease past its end date: the owner keeps that rule.
 --  11. Lowering the price of a PAID month erased the overpayment (amount 800, paid 800 after 1,000 was collected).
 --  12. Exempting a month that holds a payment deleted the charge and its links (PARTIAL) or hid the payment (PAID).
 --  13. tenant_charges.contract_id was ON DELETE CASCADE.
@@ -41,7 +41,7 @@
 --     process_transaction_posting, trg_journal_rent_links_on_status, recalc_tenant_charge_rent_paid,
 --     process_tenant_charge_posting, get_profit_loss, close_fiscal_year(int,bool), preview_fiscal_year_close,
 --     record_rent_payment, set_tenant_rent_month_status, record_cashbox_transfer, generate_cash_transfer_reference,
---     apply_cashbox_inventory, generate_monthly_charges, sync_rent_charges_to_schedule, set_tenant_rent_exempt_months,
+--     apply_cashbox_inventory, sync_rent_charges_to_schedule, set_tenant_rent_exempt_months,
 --     process_disbursement_voucher_posting, get_tenant_ar_aging.
 --   New: libya_today() (API roles may run it: it is a parameter default), and internal helpers (service_role only)
 --     move_rent_links_to_journal, trim_transaction_allocations, year_close_lines; table cash_transfer_reference_sequences
@@ -72,8 +72,8 @@
 --   * backfill_existing_transactions_to_ledger keeps EXECUTE for authenticated: the "re-post missing entries" button
 --     calls it, and it checks the role itself (accountant or above, 085).
 --   * Only the "today" defaults of the functions rewritten here use libya_today(); other CURRENT_DATE sites remain.
---   * Item 10 reverses 087's choice to keep billing a lease that is still ACTIVE after its end date: the owner asked for
---     billing to stop at the end date. A tenant who stays on is billed again once the lease's end date is extended.
+--   * Item 10 is left out on the owner's decision: an ACTIVE lease stays billed after its end date until it is ended
+--     (087's rule, unchanged); the billing preview counts such leases and names them.
 --   * PGlite is single-connection: the new locks are verified by reading the function bodies, not by a race.
 --
 -- Before applying, see what exists today (read-only; run in the SQL editor):
@@ -99,7 +99,7 @@
 --                    ON je.id = l.journal_entry_id AND je.status = 'POSTED' WHERE l.charge_id = tc.id), 0));
 -- -- 3. duplicate transfer references (088 adds UNIQUE only when this is empty)
 -- SELECT reference, count(*) FROM public.cash_transfers GROUP BY reference HAVING count(*) > 1;
--- -- 4. ACTIVE leases past their end date (no longer billed by the monthly run after 088)
+-- -- 4. ACTIVE leases past their end date (still billed every month until ended: the owner's rule)
 -- SELECT c.name, lc.start_date, lc.end_date FROM public.lease_contracts lc JOIN public.contacts c ON c.id = lc.tenant_id
 -- WHERE lc.status = 'ACTIVE' AND lc.end_date < public.libya_today() ORDER BY 3;
 -- -- 5. exempt months that hold a payment
@@ -174,7 +174,6 @@ FROM unnest(ARRAY[
   'public.record_cashbox_transfer(uuid,uuid,numeric,date,text,text)',
   'public.generate_cash_transfer_reference(date)',
   'public.apply_cashbox_inventory(text,jsonb,text,date)',
-  'public.generate_monthly_charges(text)',
   'public.sync_rent_charges_to_schedule(uuid)',
   'public.set_tenant_rent_exempt_months(uuid,text[],boolean,date)',
   'public.process_disbursement_voucher_posting()',
@@ -1878,100 +1877,9 @@ BEGIN
 END;
 $function$;
 
--- ── 8. The monthly run stops at the lease end (item 10) ─────────────────────
--- 087 skipped leases that had not started; a lease past its end_date but still ACTIVE (nobody pressed "end lease") kept
--- getting rent and service charges, with revenue posted, every month. The run now skips a lease whose end date is
--- before the month. The tenant's other running leases are unaffected, and a month can still be charged by hand from
--- the rent-months dialog. (This reverses 087's deliberate choice — see the header.)
-CREATE OR REPLACE FUNCTION public.generate_monthly_charges(p_month text)
- RETURNS jsonb
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-DECLARE
-  r RECORD;
-  v_due date;
-  v_rent_before int;
-  v_rent_after int;
-  v_rent int := 0;
-  v_svc int := 0;
-BEGIN
-  IF NOT public.auth_role_may_write() THEN
-    RAISE EXCEPTION 'صلاحية التعديل مطلوبة';
-  END IF;
-
-  IF p_month IS NULL OR p_month !~ '^\d{4}-(0[1-9]|1[0-2])$' THEN
-    RAISE EXCEPTION 'صيغة شهر غير صالحة';
-  END IF;
-
-  v_due := (p_month || '-01')::date;
-
-  FOR r IN
-    SELECT lc.id AS contract_id, lc.tenant_id, lc.services_amount
-    FROM public.lease_contracts lc
-    WHERE lc.status = 'ACTIVE'
-      -- 087: a lease that has not started by the end of the month is not billed (the run billed its service
-      -- charge, and posted the revenue, months before the tenant moved in)
-      AND lc.start_date <= (v_due + interval '1 month' - interval '1 day')::date
-      -- 088: nor is a lease that ended before the month
-      AND (lc.end_date IS NULL OR lc.end_date >= v_due)
-  LOOP
-    -- 087: counted per tenant, like the charge itself
-    SELECT COUNT(*)::int INTO v_rent_before
-    FROM public.tenant_charges tc
-    JOIN public.lease_contracts lc2 ON lc2.id = tc.contract_id
-    WHERE lc2.tenant_id = r.tenant_id
-      AND tc.type = 'RENT'
-      AND tc.due_date = v_due;
-
-    PERFORM public.ensure_tenant_rent_charges(r.tenant_id, ARRAY[p_month]);
-
-    -- 087: counted per tenant, like the charge itself
-    SELECT COUNT(*)::int INTO v_rent_after
-    FROM public.tenant_charges tc
-    JOIN public.lease_contracts lc2 ON lc2.id = tc.contract_id
-    WHERE lc2.tenant_id = r.tenant_id
-      AND tc.type = 'RENT'
-      AND tc.due_date = v_due;
-
-    IF v_rent_before = 0 AND v_rent_after > 0 THEN
-      v_rent := v_rent + 1;
-    END IF;
-
-    IF COALESCE(r.services_amount, 0) > 0 THEN
-      IF NOT EXISTS (
-        SELECT 1
-        FROM public.tenant_charges tc
-        WHERE tc.contract_id = r.contract_id
-          AND tc.type = 'SERVICE'
-          AND tc.due_date = v_due
-      ) THEN
-        INSERT INTO public.tenant_charges (
-          contract_id, amount, due_date, type, description, status, total_paid
-        ) VALUES (
-          r.contract_id,
-          r.services_amount,
-          v_due,
-          'SERVICE',
-          'رسوم خدمات وصيانة شهر ' || p_month,
-          'UNPAID',
-          0
-        );
-        v_svc := v_svc + 1;
-      END IF;
-    END IF;
-  END LOOP;
-
-  RETURN jsonb_build_object(
-    'ok', true,
-    'month', p_month,
-    'rent_created', v_rent,
-    'service_created', v_svc,
-    'created', v_rent + v_svc
-  );
-END;
-$function$;
+-- ── 8. Billing after the lease end date (item 10): left as it is ──────────────
+-- The owner keeps 087's rule: an ACTIVE lease is billed every month, even past its end date, until someone ends it or
+-- extends it (the follow-up list names such leases). generate_monthly_charges is not touched by this file.
 
 -- ── 9. A month with money on it keeps its price (item 11) ───────────────────
 -- sync_rent_charges_to_schedule froze a settled month only when the new price was HIGHER. Lowering the price of a PAID
@@ -2633,8 +2541,8 @@ BEGIN
   IF NOT has_function_privilege('authenticated', 'public.libya_today()', 'EXECUTE') THEN
     RAISE EXCEPTION '088 check: authenticated cannot evaluate the libya_today() parameter default';
   END IF;
-  IF (SELECT count(*) FROM migration_backup.m088_functions) < 17 THEN
-    RAISE EXCEPTION '088 check: the rollback copy holds % of 17 function definitions', (SELECT count(*) FROM migration_backup.m088_functions);
+  IF (SELECT count(*) FROM migration_backup.m088_functions) < 16 THEN
+    RAISE EXCEPTION '088 check: the rollback copy holds % of 16 function definitions', (SELECT count(*) FROM migration_backup.m088_functions);
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_class WHERE oid = 'public.monthly_summary'::regclass
                  AND reloptions @> ARRAY['security_invoker=true']) THEN

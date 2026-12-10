@@ -363,14 +363,14 @@ BEGIN
     PERFORM pg_temp.m088_check('defect', '9', 'scenario ran', false, SQLERRM);
   END;
 
-  -- ── item 10: the monthly run stops at the lease end ─────────────────────────
+  -- ── item 10 (kept, the owner's rule): an ACTIVE lease is billed until it is ended, even past its end date ──
   BEGIN
     v_t := pg_temp.m088_tenant('عقد منتهٍ', 1000, '2031-01-01', '2031-02-28', 50);
     v_t2 := pg_temp.m088_tenant('عقد سارٍ', 1000, '2031-01-01', '2031-12-31', 50);
     PERFORM public.generate_monthly_charges('2031-04');
     SELECT count(*) INTO v_int FROM public.tenant_charges tc JOIN public.lease_contracts lc ON lc.id = tc.contract_id
     WHERE lc.tenant_id = v_t AND tc.due_date = '2031-04-01';
-    PERFORM pg_temp.m088_check('defect', '10', 'a lease that ended in February is not billed for April', v_int = 0, 'charges=' || v_int);
+    PERFORM pg_temp.m088_check('kept', '10', 'an ACTIVE lease that ended in February is still billed rent and services for April', v_int = 2, 'charges=' || v_int);
     SELECT count(*) INTO v_int FROM public.tenant_charges tc JOIN public.lease_contracts lc ON lc.id = tc.contract_id
     WHERE lc.tenant_id = v_t2 AND tc.due_date = '2031-04-01';
     PERFORM pg_temp.m088_check('kept', '10', 'a running lease is still billed rent and services', v_int = 2, 'charges=' || v_int);
