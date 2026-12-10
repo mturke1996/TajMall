@@ -1,4 +1,3 @@
-// @ts-nocheck
 import React from 'react';
 import { Document, Text, View } from '@react-pdf/renderer';
 import { ReportPage } from './ReportShell';
@@ -74,15 +73,15 @@ export function TenantStatementPDF(props: TenantStatementPdfProps) {
 export function TenantStatementPage({ tenantName, shopNumber, phone, periodLabel, issuedOn, statement }: TenantStatementPdfProps) {
   const { rows, opening, totalDebit, totalCredit, closing, reconciliation: rec, year } = statement;
 
-  const notes = [
+  const notes: Array<{ text: string; danger?: boolean }> = [
     rec && Math.abs(rec.difference) > 0.0005
       ? { text: 'يوجد فرق في ربط بعض الدفعات بالأشهر — راجع ربط الإيصالات قبل اعتماد الكشف.', danger: true }
       : null,
     rec && rec.unlinked > 0.0005 ? { text: 'يشمل المدفوع مبالغ محصّلة لم تُربط بشهر محدد بعد.' } : null,
     { text: 'يُحتسب إيجار كل شهر في أول يوم منه. هذا الكشف لا يشمل التأمين ولا رسوم الخدمات.' },
-  ].filter(Boolean);
+  ].filter((n): n is { text: string; danger?: boolean } => Boolean(n));
 
-  const statementRow = (r, i) => (
+  const statementRow = (r: TenantStatement['rows'][number], i: number) => (
     <View key={r.key} style={[pdfReportTable.tableRow, i % 2 === 1 ? pdfReportTable.rowAlt : {}]} wrap={false}>
       <View style={[pdfReportTable.tdNum, { width: W.balance }]}>
         <BalanceMoney value={r.balance} />

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import React from 'react';
 import { Text, View } from '@react-pdf/renderer';
 import { ReportShell } from './ReportShell';
@@ -73,7 +72,7 @@ function FlowSection({
   /** passed to the last section only: the closing bar, kept together with this section's tail */
   closing?: React.ReactNode;
 }) {
-  const renderRow = (item, idx, keepWithTotal) => (
+  const renderRow = (item: (typeof items)[number], idx: number, keepWithTotal: boolean) => (
     <View
       key={idx}
       style={[pdfReportTable.tableRow, idx % 2 === 1 ? pdfReportTable.rowAlt : {}]}

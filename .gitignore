@@ -39,14 +39,15 @@ prisma/.env
 
 # tauri
 src-tauri/target
+src-tauri/gen/
 src-tauri/Cargo.lock
 
 # editor
 .vscode/
 .idea/
 
-# agents / skills
-.agents/
+# agents / skills: .agents/skills/* and .claude/skills/* are tracked on purpose — skills-lock.json pins
+# them (supabase/agent-skills, github/gh-stack) so every contributor's agent gets the same skills.
 
 # audit script outputs (contain production data — never commit)
 tmp-*.json

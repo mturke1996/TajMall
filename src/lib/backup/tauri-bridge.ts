@@ -9,7 +9,10 @@ export type BackupInfo = {
   zipPath: string;
   sqliteBytes: number;
   zipBytes: number;
+  /** SHA-256 of the final ZIP file (hashed after it was closed). */
   checksum: string;
+  /** SHA-256 of the final SQLite file; empty for backups made by older app versions. */
+  sqliteChecksum?: string;
 };
 
 type TauriInvoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;

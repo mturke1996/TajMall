@@ -1,5 +1,9 @@
 import { redirect } from 'next/navigation';
 
+// Must read the env at request time: a statically rendered copy would freeze whatever the build
+// saw (e.g. "not configured") and never redirect after the variables are set.
+export const dynamic = 'force-dynamic';
+
 /**
  * Shown only when Supabase browser env is missing at runtime.
  * If vars are configured (after Vercel redeploy), `/` opens the real app —

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import React from 'react';
 import { StyleSheet, Text, View } from '@react-pdf/renderer';
 import { ReportShell } from './ReportShell';

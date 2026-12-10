@@ -1,4 +1,3 @@
-// @ts-nocheck
 /**
  * أنماط ومكوّنات مشتركة لتقارير PDF المحاسبية — تخطيط موحّد عالي الجودة.
  */
@@ -260,7 +259,7 @@ export function PdfReportMoney({
       );
     }
     return (
-      <Text style={[pdfReportTable.tdMuted, light && { color: 'rgba(255,255,255,0.65)' }]}>
+      <Text style={[pdfReportTable.tdMuted, light ? { color: 'rgba(255,255,255,0.65)' } : {}]}>
         {ar('—')}
       </Text>
     );

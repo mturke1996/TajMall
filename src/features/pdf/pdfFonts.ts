@@ -1,7 +1,9 @@
-// @ts-nocheck
 'use client';
 
 import { Font } from '@react-pdf/renderer';
+
+/** One face in Font.register({ fonts }) — derived from react-pdf's own signature. */
+type FontSource = Extract<Parameters<typeof Font.register>[0], { fonts: unknown }>['fonts'][number];
 
 /**
  * اسم العائلة داخل ملف PDF — متوافق مع كافة تقارير المنظومة
@@ -35,7 +37,7 @@ export function registerPdfFonts(): void {
       boldSrc = '/fonts/Tajawal-Bold.ttf';
     }
 
-    const fontDefinitions = [
+    const fontDefinitions: FontSource[] = [
       { src: regularSrc, fontWeight: 100, fontStyle: 'normal' },
       { src: regularSrc, fontWeight: 100, fontStyle: 'italic' },
       { src: regularSrc, fontWeight: 200, fontStyle: 'normal' },

@@ -6,11 +6,12 @@
 /** A cell Excel/Sheets/LibreOffice would run as a formula: it starts with = + - @ or a tab / CR / LF / NUL. */
 const FORMULA_START = /^[=+\-@\t\r\n\u0000]/;
 /**
- * Plain numbers and phone-like text that happen to start with + or -: digits with spaces, dots, commas,
- * hyphens and parentheses and nothing else, so no function name, "|", "!" or "@" can be in it. Leaving
- * these alone keeps "-12.5", "+218 91 234 5678" and "-1,250.00" readable instead of showing a stray quote.
+ * Exactly one plain number with an optional sign: "-12.5", "+3", "-1,250.00", "-.5". Only these skip the
+ * apostrophe, so a signed amount exported as text still opens as a number. Anything else that starts with
+ * + or - is protected, including "-5-3" (Excel evaluates it to -8) and phone numbers such as
+ * "+218 91 234 5678" (Excel turns it into a formula / mangles it): those must stay text.
  */
-const NUMBER_OR_PHONE_LIKE = /^[+-]?\d[\d ().,-]*$/;
+const SINGLE_NUMBER = /^[+-]?(?=\.?\d)(?:\d+|\d{1,3}(?:,\d{3})+)?(?:\.\d+)?$/;
 
 /**
  * Neutralises CSV/formula injection ("=HYPERLINK(...)", "+cmd|' /C calc'!A0", "@SUM(...)") by prefixing an
@@ -22,7 +23,7 @@ export function neutralizeCsvCell(value: unknown): string {
   if (value === null || value === undefined) return '';
   if (typeof value === 'number' || typeof value === 'bigint') return String(value);
   const s = String(value);
-  if (FORMULA_START.test(s) && !NUMBER_OR_PHONE_LIKE.test(s)) return `'${s}`;
+  if (FORMULA_START.test(s) && !SINGLE_NUMBER.test(s)) return `'${s}`;
   return s;
 }
 

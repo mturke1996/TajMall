@@ -53,14 +53,13 @@ import {
 } from '@/components/ui/select';
 import { useContacts, useCashboxes } from '@/lib/db/queries';
 import { MOBILE_PAGE_ACTION_PADDING } from '@/components/layout/mobile-page-action-bar';
-import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { JournalVoucherTable } from '@/components/accounting/journal-voucher-table';
 import { JournalBalanceBadge } from '@/components/accounting/journal-balance-badge';
 import { mapJournalLineRowToVoucherLine } from '@/lib/journal-entry-display';
 import { friendlyError, technicalDetail } from '@/lib/user-messages';
 import { isSourceLinkedJournal } from '@/lib/journal-source';
 import { useHighlightScroll } from '@/lib/hooks/use-highlight-scroll';
-import { fetchAllPages } from '@/lib/db/fetch-all';
+import { buildJournalEntriesForPdf } from '@/lib/journal-pdf';
 
 const STATUS_CONFIG: Record<JournalStatus, {
   label: string;
@@ -283,59 +282,6 @@ function JournalsPageInner() {
     };
     const kindLabel = kinds[c.kind] || 'جهة';
     return `[${kindLabel}] ${c.name} ${c.shop_number ? `(${c.shop_number})` : ''}`;
-  };
-
-  const buildJournalEntriesForPdf = async (entriesForPdf: JournalEntryRow[]) => {
-    const supabase = createSupabaseBrowserClient();
-
-    type LineRow = {
-      id: string;
-      journal_id: string;
-      debit: string;
-      credit: string;
-      description: string | null;
-      category_name: string | null;
-      category_code: string | null;
-      sort_order: number;
-    };
-
-    // the lines of many entries are read together (80 ids per request keeps the URL short) instead of one
-    // request per entry; a chunk can hold over 1,000 lines, so it is read page by page
-    const ids = entriesForPdf.map((e) => e.id);
-    const linesByJournal = new Map<string, LineRow[]>();
-    const chunkSize = 80;
-    for (let i = 0; i < ids.length; i += chunkSize) {
-      const chunk = ids.slice(i, i + chunkSize);
-      const lineRows = await fetchAllPages<LineRow>(
-        (from, to) =>
-          supabase
-            .from('journal_lines_with_categories')
-            .select('id, journal_id, debit, credit, description, category_name, category_code, sort_order')
-            .in('journal_id', chunk)
-            .order('journal_id')
-            .order('sort_order')
-            .order('id')
-            .range(from, to) as unknown as PromiseLike<{ data: LineRow[] | null; error: unknown }>,
-      );
-      for (const row of lineRows) {
-        const list = linesByJournal.get(row.journal_id) ?? [];
-        list.push(row);
-        linesByJournal.set(row.journal_id, list);
-      }
-    }
-
-    return entriesForPdf.map((e) => ({
-      ...e,
-      lines: (linesByJournal.get(e.id) ?? []).map((l) => ({
-        category_name: l.category_name ?? '—',
-        category_code: l.category_code ?? '',
-        debit: Number(l.debit),
-        credit: Number(l.credit),
-        description: l.description,
-      })),
-      total_debit: Number(e.total_debit),
-      total_credit: Number(e.total_credit),
-    }));
   };
 
   return (

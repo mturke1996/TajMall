@@ -8,7 +8,7 @@ on:
 
 jobs:
   backup:
-    name: pg_dump → Artifact
+    name: pg_dump → encrypted Artifact
     runs-on: ubuntu-latest
     steps:
       - name: Install PostgreSQL client
@@ -16,13 +16,23 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends postgresql-client
 
-      - name: Verify DIRECT_URL secret is set
+      - name: Verify secrets are set
         env:
           DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
           if [ -z "${DIRECT_URL:-}" ]; then
             echo '::error::السرّ DIRECT_URL غير معرَّف. أضفه في Settings → Secrets and variables → Actions.'
             echo '::error::القيمة: Supabase Dashboard → Settings → Database → Connection string → Direct connection.'
+            exit 1
+          fi
+          # Artifacts are downloadable by anyone with read access to the repo: never upload plaintext.
+          if [ -z "${BACKUP_PASSPHRASE:-}" ]; then
+            echo '::error::السرّ BACKUP_PASSPHRASE غير معرَّف — لن تُرفع نسخة غير مشفّرة. أضف عبارة مرور طويلة (openssl rand -base64 32) واحفظها خارج GitHub.'
+            exit 1
+          fi
+          if [ "${#BACKUP_PASSPHRASE}" -lt 16 ]; then
+            echo '::error::BACKUP_PASSPHRASE قصيرة جداً (أقل من 16 حرفاً).'
             exit 1
           fi
 
@@ -45,16 +55,34 @@ jobs:
             exit 1
           fi
 
-      - name: Upload backup artifact
+      - name: Encrypt dump (gpg symmetric, AES-256)
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          IN="fluxen-backup-${STAMP}.dump"
+          # passphrase goes through a file descriptor, never on the command line (visible in ps)
+          gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 \
+              --symmetric --cipher-algo AES256 --s2k-digest-algo SHA512 --s2k-count 65011712 \
+              -o "${IN}.gpg" "${IN}" 3<<<"${BACKUP_PASSPHRASE}"
+          # prove the encrypted file decrypts back to a readable pg_dump archive before uploading it
+          gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 3 -d "${IN}.gpg" 3<<<"${BACKUP_PASSPHRASE}" \
+            | pg_restore -l > /dev/null
+          shred -u "${IN}" 2>/dev/null || rm -f "${IN}"
+          echo "Encrypted: $(stat -c%s "${IN}.gpg") bytes"
+
+      - name: Upload encrypted backup artifact
         uses: actions/upload-artifact@v4
         with:
           name: fluxen-backup-${{ env.STAMP }}
-          path: fluxen-backup-*.dump
+          path: fluxen-backup-*.dump.gpg
+          if-no-files-found: error
           retention-days: 30
-          compression-level: 0 # pg_dump -F c مضغوط أصلاً
+          compression-level: 0 # pg_dump -F c مضغوط ومشفّر أصلاً
 
       - name: Summary
         run: |
           echo "### نسخة احتياطية ${STAMP}" >> "$GITHUB_STEP_SUMMARY"
           echo "- الاحتفاظ بها 30 يوماً في تبويب Actions → هذا التشغيل → Artifacts." >> "$GITHUB_STEP_SUMMARY"
+          echo "- الملف مشفّر (gpg --symmetric). فك التشفير يتطلب BACKUP_PASSPHRASE — راجع README." >> "$GITHUB_STEP_SUMMARY"
           echo "- الاستعادة: راجع docs/BACKUP_AND_RESTORE.md" >> "$GITHUB_STEP_SUMMARY"

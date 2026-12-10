@@ -14,6 +14,7 @@ import { TajMallPdfToolbar } from '@/features/pdf/taj-mall-pdf-toolbar';
 import { formatMoney, todayISODate, arabicCount } from '@/lib/utils';
 import { useHighlightScroll } from '@/lib/hooks/use-highlight-scroll';
 import { transactionHighlightDomId } from '@/components/data/transactions-table';
+import { isCountedTransaction } from '@/lib/contacts/contact-transactions';
 
 export default function TransactionsPage() {
   const searchParams = useSearchParams();
@@ -59,9 +60,10 @@ export default function TransactionsPage() {
   const revenues = useMemo(() => searched.filter((r) => r.kind === 'REVENUE'), [searched]);
   const expenses = useMemo(() => searched.filter((r) => r.kind === 'EXPENSE'), [searched]);
 
-  // Totals
-  const revTotal = revenues.reduce((s, r) => s + Number(r.amount), 0);
-  const expTotal = expenses.reduce((s, r) => s + Number(r.amount), 0);
+  // Totals — only POSTED / RECONCILED count (drafts and voided rows are listed, never summed),
+  // the same rule the ledger and the PDF use.
+  const revTotal = revenues.filter(isCountedTransaction).reduce((s, r) => s + Number(r.amount), 0);
+  const expTotal = expenses.filter(isCountedTransaction).reduce((s, r) => s + Number(r.amount), 0);
 
   // PDF
   const pdfRows = tab === 'revenues' ? revenues : tab === 'expenses' ? expenses : searched;

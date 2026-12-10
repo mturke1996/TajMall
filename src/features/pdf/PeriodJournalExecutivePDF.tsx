@@ -1,4 +1,3 @@
-// @ts-nocheck
 import React from 'react';
 import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer';
 import { ReportPageFrame } from './ReportPageFrame';
@@ -554,7 +553,7 @@ export function PeriodJournalExecutivePDF({
                 </View>
               );
 
-              const renderItem = (it, idx) => {
+              const renderItem = (it: (typeof bg.items)[number], idx: number) => {
                 const isAlt = idx % 2 === 1;
                 return (
                   <View
@@ -568,7 +567,7 @@ export function PeriodJournalExecutivePDF({
 
                     <Text
                       style={[pdfReportTable.tdAr, { width: W_DETAILED.desc, fontSize: 8 }]}
-                      numberOfLines={2}
+                     
                     >
                       {ar(it.description || '—')}
                     </Text>
@@ -634,7 +633,7 @@ export function PeriodJournalExecutivePDF({
 
               const detailTable = (
                 <>
-                  <View style={[pdfReportTable.tableWrap, detailSplit ? CARD_OPEN_BOTTOM : null]}>
+                  <View style={[pdfReportTable.tableWrap, detailSplit ? CARD_OPEN_BOTTOM : {}]}>
                     <View style={pdfReportTable.tableHead} fixed>
                       <Text style={[pdfReportTable.th, { width: W_DETAILED.amount }]}>{ar('المبلغ')}</Text>
                       <Text style={[pdfReportTable.thAr, { width: W_DETAILED.desc }]}>{ar('البيان والتفاصيل')}</Text>
@@ -687,7 +686,7 @@ export function PeriodJournalExecutivePDF({
           )}
 
           {/* 4. Final Balanced Grand Total Bar — kept with the caption (14pt of air after the detailed tables, as the summary groups have) */}
-          <View wrap={false} style={viewLevel !== 'SUMMARY_ONLY' && bankGroups.length > 0 ? { marginTop: 14 } : null}>
+          <View wrap={false} style={viewLevel !== 'SUMMARY_ONLY' && bankGroups.length > 0 ? { marginTop: 14 } : undefined}>
             <View style={pdfReportTable.totalBar}>
               <View style={pdfReportTable.totalCluster}>
                 <View style={pdfReportTable.totalMini}>

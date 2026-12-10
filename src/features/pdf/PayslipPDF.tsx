@@ -1,4 +1,3 @@
-// @ts-nocheck — react-pdf JSX styles; runtime-validated via scripts/verify-payroll-pdf.mjs
 /**
  * قسيمة راتب موظف لشهر واحد: المستحقات يميناً، الاستقطاعات تحتها، والصافي في الأسفل.
  */
@@ -12,7 +11,8 @@ import { PDF_TABLE_ROW } from './pdfTable';
 import { formatMonthKeyAr } from '@/lib/utils';
 import type { PayrollAdjustment, PayrollRunLine } from '@/lib/db/payroll-queries';
 
-const n = (v) => Number(v) || 0;
+/** Money fields arrive as numeric strings from PostgREST; null/blank/NaN count as 0. */
+const n = (v: number | string | null | undefined): number => Number(v) || 0;
 
 const KIND_AR = {
   BONUS: 'مكافأة',

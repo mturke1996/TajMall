@@ -1,4 +1,3 @@
-// @ts-nocheck
 import React from 'react';
 import { PaymentReceiptPDF } from './PaymentReceiptPDF';
 import { formatPaymentMethodAr } from './pdf-payment';

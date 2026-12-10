@@ -1,4 +1,3 @@
-// @ts-nocheck
 /**
  * تقرير كشف الإيرادات والتحصيلات المسجلة خلال الفترة (بناءً على تاريخ التسجيل والقبض الفعلي)
  * يوضح الإيرادات المحصلة خلال شهر محدد (مثل شهر يوليو) وتفصيل ما إذا كانت تخص شهور سابقة (مثل إيجار شهر مايو) أو الشهر الحالي أو مقدماً.
@@ -389,16 +388,16 @@ export function PeriodCashCollectionsReportPDF({
       style={[styles.tableRow, idx % 2 === 1 ? styles.rowAlt : {}]}
       wrap={false}
     >
-      <Text style={[styles.td, styles.colDesc]} numberOfLines={1}>
+      <Text style={[styles.td, styles.colDesc]}>
         {ar(it.description ?? '—')}
       </Text>
       <View style={styles.colAmt}>
         <PdfMoneyText amount={it.amount} align="center" style={{ fontSize: 7.5, fontWeight: 'bold' }} />
       </View>
-      <Text style={[styles.td, styles.colBox]} numberOfLines={1}>
+      <Text style={[styles.td, styles.colBox]}>
         {ar(`${it.cashbox_name}`)}
       </Text>
-      <Text style={[styles.tdBold, styles.colTenant]} numberOfLines={1}>
+      <Text style={[styles.tdBold, styles.colTenant]}>
         {ar(it.contact_name ? `${it.contact_name}${it.shop_number ? ` (${it.shop_number})` : ''}` : '—')}
       </Text>
       <View style={[styles.colTargetMonth, { alignItems: 'center' }]}>
@@ -550,7 +549,7 @@ export function PeriodCashCollectionsReportPDF({
                 </View>
                 <Text style={[styles.distTdMuted, styles.distColPct]}>{ar(`${pct}%`)}</Text>
                 <Text style={[styles.distTdMuted, styles.distColCount]}>{pdfFmtNum(b.count)}</Text>
-                <Text style={[styles.distTdText, styles.distColName]} numberOfLines={1}>{ar(b.name)}</Text>
+                <Text style={[styles.distTdText, styles.distColName]}>{ar(b.name)}</Text>
               </View>
             );
           })}
@@ -578,7 +577,7 @@ export function PeriodCashCollectionsReportPDF({
                 </View>
                 <Text style={[styles.distTdMuted, styles.distColPct]}>{ar(`${pct}%`)}</Text>
                 <Text style={[styles.distTdMuted, styles.distColCount]}>{pdfFmtNum(c.count)}</Text>
-                <Text style={[styles.distTdText, styles.distColName]} numberOfLines={1}>{ar(c.name)}</Text>
+                <Text style={[styles.distTdText, styles.distColName]}>{ar(c.name)}</Text>
               </View>
             );
           })}
@@ -593,7 +592,7 @@ export function PeriodCashCollectionsReportPDF({
         <Text style={styles.sectionTitle}>{ar('جدول حركة التحصيل الفعلي المودع في الحسابات')}</Text>
       </View>
 
-      <View style={[styles.tableCard, split ? CARD_OPEN_BOTTOM : null]}>
+      <View style={[styles.tableCard, split ? CARD_OPEN_BOTTOM : {}]}>
         <View style={styles.tableHead} wrap={false}>
           <Text style={[styles.thAr, styles.colDesc]}>{ar('البيان / الوصف')}</Text>
           <Text style={[styles.th, styles.colAmt]}>{ar('المبلغ المحصل')}</Text>

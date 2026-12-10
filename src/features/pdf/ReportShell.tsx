@@ -1,9 +1,8 @@
-// @ts-nocheck — react-pdf JSX styles; runtime-validated via report exports
 import React from 'react';
 import { Document, Page, Text, View } from '@react-pdf/renderer';
 import { ar, arDateParts } from './arabicPDF';
 import { pdfBase, PDF, PDF_PAGINATION } from './pdfBase';
-import { TajMallPdfFooter, TajMallPdfHeader, PdfReportHeaderFlow, PdfMoneyText } from './pdfBrandKit';
+import { TajMallPdfFooter, TajMallPdfHeader, PdfReportHeaderFlow, PdfMoneyText, type HeaderProps } from './pdfBrandKit';
 import { BRAND } from '@/lib/brand';
 /**
  * خلية في ملخص الوثيقة.
@@ -67,7 +66,7 @@ export function ReportPage({
     titleEn?: string;
     subtitleAr?: string;
     refLine?: string;
-    companyInfo?: any;
+    companyInfo?: HeaderProps['companyInfo'];
   };
 }) {
   const summaryDate =
@@ -87,7 +86,7 @@ export function ReportPage({
       size="A4"
       style={[
         pdfBase.page,
-        !showHeader && { paddingTop: PDF_PAGINATION.headerCompact },
+        showHeader ? {} : { paddingTop: PDF_PAGINATION.headerCompact },
       ]}
       wrap
     >
@@ -180,10 +179,9 @@ export function ReportPage({
                     <Text
                       style={[
                         pdfBase.luxeValue,
-                        c.valueDirection === 'ltr' && {
-                          direction: 'ltr',
-                          textAlign: 'left',
-                        },
+                        c.valueDirection === 'ltr'
+                          ? { direction: 'ltr', textAlign: 'left' }
+                          : {},
                       ]}
                     >
                       {ar(c.value ?? '')}

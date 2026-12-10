@@ -14,6 +14,32 @@ use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
 
 const INDEX_FILE: &str = "index.json";
+/// Number of cold backups kept on disk; older ones (index entry + files) are deleted.
+const MAX_BACKUPS: usize = 60;
+
+/// Backup ids are generated as `%Y%m%dT%H%M%SZ`; anything else (path separators, `..`)
+/// is rejected so an id coming over IPC can never escape the backups directory.
+fn is_valid_backup_id(id: &str) -> bool {
+  !id.is_empty()
+    && id.len() <= 64
+    && id
+      .chars()
+      .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+/// Table names become ZIP entry names (`tables/<name>.json`); keep them to a safe charset.
+fn sanitize_table_name(name: &str) -> String {
+  let cleaned: String = name
+    .chars()
+    .map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' })
+    .take(128)
+    .collect();
+  if cleaned.is_empty() {
+    "_".to_string()
+  } else {
+    cleaned
+  }
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -37,7 +63,11 @@ pub struct BackupInfo {
   pub zip_path: String,
   pub sqlite_bytes: u64,
   pub zip_bytes: u64,
+  /// SHA-256 of the final ZIP artifact (computed after the file is closed).
   pub checksum: String,
+  /// SHA-256 of the final SQLite file (also recorded inside the ZIP manifest).
+  #[serde(default)]
+  pub sqlite_checksum: String,
 }
 
 fn backups_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -64,7 +94,10 @@ fn read_index(dir: &Path) -> Vec<BackupInfo> {
 
 fn write_index(dir: &Path, items: &[BackupInfo]) -> Result<(), String> {
   let raw = serde_json::to_string_pretty(items).map_err(|e| e.to_string())?;
-  fs::write(index_path(dir), raw).map_err(|e| format!("write index: {e}"))
+  // Write-then-rename so a crash mid-write never leaves a truncated index.json.
+  let tmp = dir.join(format!("{INDEX_FILE}.tmp"));
+  fs::write(&tmp, raw).map_err(|e| format!("write index: {e}"))?;
+  fs::rename(&tmp, index_path(dir)).map_err(|e| format!("replace index: {e}"))
 }
 
 fn file_sha256(path: &Path) -> Result<String, String> {
@@ -91,12 +124,11 @@ fn write_sqlite(
   created_at: &str,
   snapshot: &ColdBackupSnapshot,
   table_counts: &Map<String, Value>,
-  checksum_placeholder: &str,
 ) -> Result<(), String> {
   if path.exists() {
     fs::remove_file(path).map_err(|e| format!("remove old sqlite: {e}"))?;
   }
-  let conn = Connection::open(path).map_err(|e| format!("open sqlite: {e}"))?;
+  let mut conn = Connection::open(path).map_err(|e| format!("open sqlite: {e}"))?;
 
   conn
     .execute_batch(
@@ -105,8 +137,7 @@ fn write_sqlite(
          created_at TEXT NOT NULL,
          app_version TEXT NOT NULL,
          source TEXT NOT NULL,
-         table_counts TEXT NOT NULL,
-         checksum TEXT NOT NULL
+         table_counts TEXT NOT NULL
        );
        CREATE TABLE table_rows (
          table_name TEXT NOT NULL,
@@ -118,37 +149,42 @@ fn write_sqlite(
     .map_err(|e| format!("create schema: {e}"))?;
 
   let counts_json = serde_json::to_string(table_counts).map_err(|e| e.to_string())?;
-  conn
-    .execute(
-      "INSERT INTO backup_meta (id, created_at, app_version, source, table_counts, checksum)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-      params![
-        id,
-        created_at,
-        snapshot.app_version,
-        snapshot.source,
-        counts_json,
-        checksum_placeholder
-      ],
-    )
-    .map_err(|e| format!("insert meta: {e}"))?;
 
-  let mut insert = conn
-    .prepare("INSERT INTO table_rows (table_name, row_index, payload) VALUES (?1, ?2, ?3)")
-    .map_err(|e| format!("prepare insert: {e}"))?;
+  // One transaction for all rows: orders of magnitude faster than autocommit per row,
+  // and an interrupted backup leaves no half-written database behind.
+  let tx = conn
+    .transaction()
+    .map_err(|e| format!("begin sqlite transaction: {e}"))?;
+  tx.execute(
+    "INSERT INTO backup_meta (id, created_at, app_version, source, table_counts)
+     VALUES (?1, ?2, ?3, ?4, ?5)",
+    params![id, created_at, snapshot.app_version, snapshot.source, counts_json],
+  )
+  .map_err(|e| format!("insert meta: {e}"))?;
 
-  for (table_name, rows_value) in &snapshot.tables {
-    let Some(rows) = rows_value.as_array() else {
-      continue;
-    };
-    for (idx, row) in rows.iter().enumerate() {
-      let payload = serde_json::to_string(row).map_err(|e| e.to_string())?;
-      insert
-        .execute(params![table_name, idx as i64, payload])
-        .map_err(|e| format!("insert row {table_name}[{idx}]: {e}"))?;
+  {
+    let mut insert = tx
+      .prepare("INSERT INTO table_rows (table_name, row_index, payload) VALUES (?1, ?2, ?3)")
+      .map_err(|e| format!("prepare insert: {e}"))?;
+
+    for (table_name, rows_value) in &snapshot.tables {
+      let Some(rows) = rows_value.as_array() else {
+        continue;
+      };
+      let table_name = sanitize_table_name(table_name);
+      for (idx, row) in rows.iter().enumerate() {
+        let payload = serde_json::to_string(row).map_err(|e| e.to_string())?;
+        insert
+          .execute(params![table_name, idx as i64, payload])
+          .map_err(|e| format!("insert row {table_name}[{idx}]: {e}"))?;
+      }
     }
   }
 
+  tx.commit().map_err(|e| format!("commit sqlite: {e}"))?;
+  conn
+    .close()
+    .map_err(|(_, e)| format!("close sqlite: {e}"))?;
   Ok(())
 }
 
@@ -159,7 +195,7 @@ fn write_zip(
   snapshot: &ColdBackupSnapshot,
   table_counts: &Map<String, Value>,
   total_rows: u64,
-  checksum: &str,
+  sqlite_checksum: &str,
 ) -> Result<(), String> {
   let file = File::create(path).map_err(|e| format!("create zip: {e}"))?;
   let mut zip = ZipWriter::new(file);
@@ -173,7 +209,7 @@ fn write_zip(
     "format": "fluxen-cold-backup-v1",
     "tableCounts": table_counts,
     "totalRows": total_rows,
-    "checksum": checksum,
+    "sqliteSha256": sqlite_checksum,
     "note": "Cold backup for emergency restore / re-hosting only. Not used at runtime."
   });
   zip
@@ -183,8 +219,13 @@ fn write_zip(
     .write_all(serde_json::to_string_pretty(&manifest).unwrap().as_bytes())
     .map_err(|e| format!("zip write manifest: {e}"))?;
 
+  let mut used_names = std::collections::HashSet::new();
   for (table_name, rows_value) in &snapshot.tables {
-    let file_name = format!("tables/{table_name}.json");
+    let safe = sanitize_table_name(table_name);
+    if !used_names.insert(safe.clone()) {
+      return Err(format!("duplicate table name after sanitizing: {table_name}"));
+    }
+    let file_name = format!("tables/{safe}.json");
     zip
       .start_file(&file_name, opts)
       .map_err(|e| format!("zip start {file_name}: {e}"))?;
@@ -194,7 +235,8 @@ fn write_zip(
       .map_err(|e| format!("zip write {file_name}: {e}"))?;
   }
 
-  zip.finish().map_err(|e| format!("zip finish: {e}"))?;
+  let file = zip.finish().map_err(|e| format!("zip finish: {e}"))?;
+  file.sync_all().map_err(|e| format!("zip sync: {e}"))?;
   Ok(())
 }
 
@@ -218,26 +260,9 @@ pub fn save_cold_backup(app: AppHandle, snapshot: ColdBackupSnapshot) -> Result<
   let sqlite_path = dir.join(format!("{id}.sqlite"));
   let zip_path = dir.join(format!("{id}.zip"));
 
-  write_sqlite(
-    &sqlite_path,
-    &id,
-    &created_at,
-    &snapshot,
-    &table_counts,
-    "pending",
-  )?;
-
-  let checksum = file_sha256(&sqlite_path)?;
-  // Persist checksum into meta for integrity checks when inspecting the file.
-  {
-    let conn = Connection::open(&sqlite_path).map_err(|e| format!("reopen sqlite: {e}"))?;
-    conn
-      .execute(
-        "UPDATE backup_meta SET checksum = ?1 WHERE id = ?2",
-        params![checksum, id],
-      )
-      .map_err(|e| format!("update checksum: {e}"))?;
-  }
+  write_sqlite(&sqlite_path, &id, &created_at, &snapshot, &table_counts)?;
+  // Hash only finished, closed artifacts — neither file is modified after this point.
+  let sqlite_checksum = file_sha256(&sqlite_path)?;
 
   write_zip(
     &zip_path,
@@ -246,8 +271,9 @@ pub fn save_cold_backup(app: AppHandle, snapshot: ColdBackupSnapshot) -> Result<
     &snapshot,
     &table_counts,
     total_rows,
-    &checksum,
+    &sqlite_checksum,
   )?;
+  let checksum = file_sha256(&zip_path)?;
 
   let info = BackupInfo {
     id: id.clone(),
@@ -261,14 +287,29 @@ pub fn save_cold_backup(app: AppHandle, snapshot: ColdBackupSnapshot) -> Result<
     sqlite_bytes: fs::metadata(&sqlite_path).map(|m| m.len()).unwrap_or(0),
     zip_bytes: fs::metadata(&zip_path).map(|m| m.len()).unwrap_or(0),
     checksum,
+    sqlite_checksum,
   };
 
   let mut index = read_index(&dir);
   index.retain(|b| b.id != id);
   index.insert(0, info.clone());
-  // Keep the newest 60 cold backups on disk index (files remain until manually deleted).
-  if index.len() > 60 {
-    index.truncate(60);
+  // Keep the newest MAX_BACKUPS cold backups; delete the files of entries that fall off,
+  // otherwise the folder grows without bound while the index hides the old files.
+  if index.len() > MAX_BACKUPS {
+    let dropped: Vec<BackupInfo> = index.split_off(MAX_BACKUPS);
+    for old in dropped {
+      if !is_valid_backup_id(&old.id) {
+        continue;
+      }
+      for ext in ["zip", "sqlite"] {
+        let path = dir.join(format!("{}.{ext}", old.id));
+        if path.exists() {
+          if let Err(e) = fs::remove_file(&path) {
+            log::warn!("could not delete old backup {}: {e}", path.display());
+          }
+        }
+      }
+    }
   }
   write_index(&dir, &index)?;
 
@@ -313,6 +354,9 @@ pub fn reveal_backups_folder(app: AppHandle) -> Result<String, String> {
 
 #[tauri::command]
 pub fn export_backup_copy(app: AppHandle, id: String) -> Result<Option<String>, String> {
+  if !is_valid_backup_id(&id) {
+    return Err("invalid backup id".to_string());
+  }
   let dir = backups_dir(&app)?;
   let src = dir.join(format!("{id}.zip"));
   if !src.exists() {

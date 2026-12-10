@@ -1,0 +1,14 @@
+{
+  "identifier": "dev-localhost",
+  "description": "DEBUG BUILDS ONLY: lets a local `next dev` (localhost:3000) use the desktop IPC. Added at runtime from lib.rs under cfg(debug_assertions); deliberately outside capabilities/ so tauri-build never bundles it into release builds.",
+  "windows": ["main"],
+  "remote": {
+    "urls": [
+      "http://localhost:3000",
+      "http://localhost:3000/*",
+      "http://127.0.0.1:3000",
+      "http://127.0.0.1:3000/*"
+    ]
+  },
+  "permissions": ["core:default"]
+}

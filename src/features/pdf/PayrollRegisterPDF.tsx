@@ -1,4 +1,3 @@
-// @ts-nocheck — react-pdf JSX styles; runtime-validated via scripts/verify-payroll-pdf.mjs
 /**
  * كشف الرواتب الشهري المجمّع — سطر لكل موظف وإجمالي في الأسفل.
  * الأعمدة بترتيب LTR في JSX: المبالغ يسار الورقة، اسم الموظف يمينها.
@@ -13,7 +12,8 @@ import { PDF_TABLE_ROW } from './pdfTable';
 import { formatMonthKeyAr } from '@/lib/utils';
 import type { PayrollRunLine, PayrollRunStatus } from '@/lib/db/payroll-queries';
 
-const n = (v) => Number(v) || 0;
+/** Money fields arrive as numeric strings from PostgREST; null/blank/NaN count as 0. */
+const n = (v: number | string | null | undefined): number => Number(v) || 0;
 
 const s = StyleSheet.create({
   head: {
@@ -78,7 +78,7 @@ export function PayrollRegisterPDF({
   status: PayrollRunStatus | null;
   lines: PayrollRunLine[];
 }) {
-  const total = (pick) => lines.reduce((acc, l) => acc + pick(l), 0);
+  const total = (pick: (l: PayrollRunLine) => number) => lines.reduce((acc, l) => acc + pick(l), 0);
   const base = total((l) => n(l.base_salary));
   const allowances = total((l) => n(l.allowances));
   const additions = total((l) => n(l.bonuses) + n(l.overtime));

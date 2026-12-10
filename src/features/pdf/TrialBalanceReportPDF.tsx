@@ -1,4 +1,3 @@
-// @ts-nocheck
 import React from 'react';
 import { Text, View } from '@react-pdf/renderer';
 import { ReportShell } from './ReportShell';
@@ -117,7 +116,7 @@ export function TrialBalanceReportPDF({
       </View>
 
       {/* one card, split in two seamless halves: the last rows can then travel with the grand total bar */}
-      <View style={[pdfReportTable.tableWrap, rows.length > TAIL_ROWS ? CARD_OPEN_BOTTOM : null]}>
+      <View style={[pdfReportTable.tableWrap, rows.length > TAIL_ROWS ? CARD_OPEN_BOTTOM : {}]}>
         <View style={pdfReportTable.tableHead} wrap={false}>
           <Text style={[pdfReportTable.th, { width: W.balance }]}>{ar('الرصيد')}</Text>
           <Text style={[pdfReportTable.th, { width: W.credit }]}>{ar('دائن')}</Text>

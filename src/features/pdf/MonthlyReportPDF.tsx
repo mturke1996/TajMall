@@ -1,12 +1,11 @@
-// @ts-nocheck
 import React from 'react';
 import { Text, View } from '@react-pdf/renderer';
 import { ReportShell } from './ReportShell';
 import { ar } from './arabicPDF';
 import { PDF } from './pdfBase';
 import { pdfReportTable, PdfReportMoney, PdfReportCaption } from './pdfReportTable';
-import { changePhrase, monthName, pctText, ratePhrase } from '@/lib/monthly-report-text';
-import type { CategoryRow, MonthlyReport } from '@/lib/monthly-report';
+import { changePhrase, monthName, pctText, ratePhrase, type Polarity } from '@/lib/monthly-report-text';
+import type { CategoryRow, Change, MonthlyReport } from '@/lib/monthly-report';
 import { arabicCount } from '@/lib/utils';
 
 const dateLabel = (iso: string) => {
@@ -126,7 +125,7 @@ export function MonthlyReportPDF({ report }: { report: MonthlyReport }) {
   const { cash, rent, arrears, cashboxes, mall } = report;
   const prevName = monthName(report.prevMonthLabel);
   const rentRate = rent ? ratePhrase(rent.rateChange, prevName) : null;
-  const cmp = (c, polarity) => changePhrase(c, prevName, polarity);
+  const cmp = (c: Change, polarity: Polarity) => changePhrase(c, prevName, polarity);
   const revenue = cmp(cash.change.revenue, 'up-is-good');
   const expense = cmp(cash.change.expense, 'down-is-good');
   const net = cmp(cash.change.net, 'up-is-good');

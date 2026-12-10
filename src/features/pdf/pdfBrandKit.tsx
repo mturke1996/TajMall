@@ -5,7 +5,7 @@ import { View, Text, StyleSheet, Image } from "@react-pdf/renderer";
 import { PDF_FONT_FAMILY } from "./pdfFonts";
 import { ar } from "./arabicPDF";
 import { BRAND, buildPdfFooterLine } from "@/lib/brand";
-import { PDF_PAGINATION } from "./pdfBase";
+import { PDF_PAGINATION, type PdfStyleProp } from "./pdfBase";
 import { PDF_TABLE_ROW } from "./pdfTable";
 import { usePdfLogoDataUri } from "./pdf-logo-context";
 import {
@@ -759,9 +759,9 @@ export const PdfMoneyText = ({
   adaptiveBase,
 }: {
   amount: number;
-  style?: any;
-  currStyle?: any;
-  containerStyle?: any;
+  style?: PdfStyleProp;
+  currStyle?: PdfStyleProp;
+  containerStyle?: PdfStyleProp;
   currency?: string;
   align?: 'left' | 'center' | 'right';
   color?: string;
@@ -825,7 +825,7 @@ export const TajMallPdfFooter = ({
 // ============================================================
 // Header Component
 // ============================================================
-type HeaderProps = { 
+export type HeaderProps = { 
   titleEn: string; 
   subtitleAr: string; 
   refLine?: string;

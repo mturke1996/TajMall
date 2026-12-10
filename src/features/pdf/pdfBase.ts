@@ -1,4 +1,3 @@
-// @ts-nocheck
 /**
  * Base PDF styles — منظومة تاج مول (التقارير والوثائق)
  * Core styling shared across all PDF reports
@@ -7,7 +6,24 @@
  * لأن Yoga في react-pdf لا يعكس محور flex مع `direction: 'rtl'` كالمتصفح.
  */
 
+import type { Styles } from '@react-pdf/renderer';
 import { PDF_FONT_FAMILY } from './pdfFonts';
+
+/** One react-pdf style object, and the `style` prop shape (object or array of objects). */
+export type PdfStyle = Styles[string];
+export type PdfStyleProp = PdfStyle | PdfStyle[];
+
+/** Flattens optional style props into one array react-pdf accepts (falsy parts are dropped). */
+export function pdfStyleList(...parts: Array<PdfStyleProp | null | undefined | false>): PdfStyle[] {
+  return parts.flatMap((p) => (!p ? [] : Array.isArray(p) ? p : [p]));
+}
+
+/** Reads one property from a style prop the way react-pdf resolves it (later entries win). */
+export function pdfStyleValue<K extends keyof PdfStyle>(style: PdfStyleProp | undefined, key: K): PdfStyle[K] | undefined {
+  let value: PdfStyle[K] | undefined;
+  for (const s of pdfStyleList(style)) if (s[key] !== undefined) value = s[key];
+  return value;
+}
 import { BRAND } from '@/lib/brand';
 
 const p = BRAND.pdfPalette;
@@ -535,4 +551,4 @@ export const pdfBase = {
     backgroundColor: '#dbeafe',
     color: '#1e40af',
   },
-};
+} satisfies Styles;

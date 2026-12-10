@@ -1,4 +1,3 @@
-// @ts-nocheck
 import React from 'react';
 import { Text, View, StyleSheet } from '@react-pdf/renderer';
 import { ReportShell } from './ReportShell';
@@ -253,7 +252,7 @@ export function VoucherPDF({
       {voucher.lines.map((l, i) => (
         <View
           key={i}
-          style={[s.tableRowRtl, i % 2 !== 0 && pdfBase.rowEven]}
+          style={[s.tableRowRtl, i % 2 !== 0 ? pdfBase.rowEven : {}]}
           wrap={false}
           // the last row travels with the closing block (total, notes, signatures): the page that carries the total carries a row above it
           {...(i === voucher.lines.length - 1 ? { minPresenceAhead: keepClosing ? 1000 : 60 } : {})}

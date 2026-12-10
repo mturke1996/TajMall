@@ -1,4 +1,3 @@
-// @ts-nocheck
 import React from 'react';
 import { Document, Text, View } from '@react-pdf/renderer';
 import { ReportPage } from './ReportShell';
@@ -44,7 +43,7 @@ export function TenantStatementsBatchPDF({ report, periodLabel, issuedOn }: Tena
     'تلي هذه الصفحة كشوف المستأجرين بالترتيب نفسه، كل كشف كما يظهر في ملف المستأجر.',
   ].filter(Boolean);
 
-  const summaryRow = ({ tenant, statement: s }, i) => (
+  const summaryRow = ({ tenant, statement: s }: (typeof lines)[number], i: number) => (
     <View key={tenant.id} style={[pdfReportTable.tableRow, i % 2 === 1 ? pdfReportTable.rowAlt : {}]} wrap={false}>
       <View style={[pdfReportTable.tdNum, { width: W.balance }]}>
         <BalanceMoney value={s.closing} />
