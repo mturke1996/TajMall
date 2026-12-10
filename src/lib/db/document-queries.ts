@@ -21,7 +21,7 @@ export const dqk = {
 
 /** A document number is unique per date: say so instead of a generic duplicate message. */
 function documentSaveError(e: unknown) {
-  if ((e as { code?: string } | null)?.code === '23505') return 'رقم المستند مستخدم من قبل — اختر رقماً آخر.';
+  if ((e as { code?: string } | null)?.code === '23505') return 'رقم المستند مستخدم من قبل. اختر رقماً آخر.';
   return friendlyError(e, 'تعذّر الحفظ');
 }
 

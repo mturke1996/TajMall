@@ -23,7 +23,7 @@ export function formatDocumentPdfExportNames(input: {
 
   const shareTitle = `${input.docKindAr} ${input.docNumber} · ${BRAND.name}`;
   const shareText = [
-    `${input.docKindAr} رقم ${input.docNumber} — تاريخ ${input.docDate}.`,
+    `${input.docKindAr} رقم ${input.docNumber} بتاريخ ${input.docDate}.`,
     input.recipientOrParty ? `الجهة: ${input.recipientOrParty}.` : undefined,
     `${BRAND.fullName} — ${BRAND.tagline}`,
   ]

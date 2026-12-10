@@ -75,7 +75,7 @@ export default function DocumentsHubPage() {
     {
       href: '/documents/invoices',
       titleAr: 'الفواتير والمطالبات',
-      description: 'فواتير إيجار ورسوم المستأجرين — تصدير PDF',
+      description: 'فواتير إيجار ورسوم المستأجرين مع تصدير PDF',
       icon: FileSpreadsheet,
       count: chargeCount,
     },
@@ -91,7 +91,7 @@ export default function DocumentsHubPage() {
       href: '/vouchers',
       newHref: '/vouchers/new',
       titleAr: 'إذونات الصرف',
-      description: 'إذن صرف معتمد — مرتبط بالخزائن والمحاسبة',
+      description: 'إذن صرف معتمد، مرتبط بالخزائن والمحاسبة',
       icon: ArrowDownToLine,
       count: voucherCount,
     },

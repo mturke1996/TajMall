@@ -9,7 +9,7 @@
 export const APP = {
   name: 'Fluxen',
   nameAr: 'فلاكسن',
-  tagline: 'منصة إدارة المول التجاري — إيرادات ومصروفات وخزائن',
+  tagline: 'منصة إدارة المول التجاري: إيرادات ومصروفات وخزائن',
   defaultCurrency: 'LYD',
   defaultLocale: 'ar' as const,
 };

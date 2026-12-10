@@ -539,12 +539,12 @@ function JournalMonthContent() {
           isCashCollectionsView
             ? `كشف الإيرادات والتحصيلات المسجلة خلال الفترة (بناءً على تاريخ القبض والتسجيل الفعلي) · ${periodLabel}`
             : isGroupedTypeView
-              ? `إيرادات ومصاريف مجمّعة — مجموع فقط، والنقدي/كل مصرف دائن بورقة · ${periodLabel}`
+              ? `إيرادات ومصاريف مجمّعة: مجموع فقط، والنقدي/كل مصرف دائن بورقة · ${periodLabel}`
               : isTypeAggregateView && displayModel?.typeGroupFilter
-                ? `${displayModel.typeGroupFilter.name_ar} — مجموع فقط بلا تفصيل، والنقدي/كل مصرف دائن بورقة · ${periodLabel}`
+                ? `${displayModel.typeGroupFilter.name_ar}: مجموع فقط بلا تفصيل، والنقدي/كل مصرف دائن بورقة · ${periodLabel}`
                 : isSingleCategoryView && displayModel?.categoryFilter
-                  ? `كشف بند ${displayModel.categoryFilter.name_ar} — قيد لكل خزينة ومصرف (مدين/دائن) · ${periodLabel}`
-                  : `اختر طريقة التجميع أعلاه — أو اعرض كل بند على حدة · ${periodLabel}`
+                  ? `كشف بند ${displayModel.categoryFilter.name_ar}: قيد لكل خزينة ومصرف (مدين/دائن) · ${periodLabel}`
+                  : `اختر طريقة التجميع أعلاه، أو اعرض كل بند على حدة · ${periodLabel}`
         }
         actions={
           <>
@@ -727,9 +727,9 @@ function JournalMonthContent() {
                 </Select>
                 <p className="text-[11px] text-muted-foreground leading-relaxed">
                   {isAggregateView
-                    ? 'معطّل أثناء وضع التجميع أو التحصيل الفعلي — اختر «كل البنود» أعلاه أولاً.'
+                    ? 'معطّل أثناء وضع التجميع أو التحصيل الفعلي. اختر «كل البنود» أعلاه أولاً.'
                     : isSingleCategoryView
-                      ? 'بند واحد: جدول قيد مستقل لكل خزينة نقدية ولكل مصرف — مدين ودائن.'
+                      ? 'بند واحد: جدول قيد مستقل لكل خزينة نقدية ولكل مصرف (مدين ودائن).'
                       : 'اتركه على جميع البنود، أو اختر بنداً لكشف تفصيلي.'}
                 </p>
               </div>
@@ -1231,7 +1231,7 @@ function JournalMonthContent() {
                         variant={displayModel.balanced ? 'success' : 'danger'}
                         className="font-normal normal-case tracking-normal"
                       >
-                        {displayModel.balanced ? 'متوازن — مدين = دائن' : 'غير متوازن'}
+                        {displayModel.balanced ? 'متوازن: مدين = دائن' : 'غير متوازن'}
                       </Badge>
                     </CardHeader>
                     <CardContent className="p-0">
@@ -1261,12 +1261,6 @@ function JournalMonthContent() {
                                     {line.cashbox_name
                                       ? line.cashbox_name
                                       : line.category_name}
-                                    {displayModel.categoryFilter?.id === line.category_id ||
-                                    (displayModel.typeGroupFilter?.mode === 'group' &&
-                                      (line.category_type === 'REVENUE' ||
-                                        line.category_type === 'EXPENSE'))
-                                      ? ' ★'
-                                      : ''}
                                   </p>
                                   {line.cashbox_name ? (
                                     <p className="text-[11px] text-muted-foreground">
@@ -1443,7 +1437,7 @@ function JournalMonthContent() {
                                 <tfoot>
                                   <tr className="bg-canvas-sunken/80 font-bold">
                                     <td colSpan={3} className="px-4 py-3 text-start text-sm">
-                                      {balanced ? 'مجموع القيد — مدين = دائن' : 'مجموع القيد — فرق'}
+                                      {balanced ? 'مجموع القيد: مدين = دائن' : 'مجموع القيد: فرق'}
                                     </td>
                                     <td className="px-4 py-3 text-end font-mono tabular-nums text-success-ink">
                                       {formatMoney(totalDebit, '')}

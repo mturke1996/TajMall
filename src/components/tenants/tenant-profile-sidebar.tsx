@@ -72,7 +72,7 @@ export function TenantProfileSidebar({
           {contact.id_number && <Row label="رقم الهوية">{contact.id_number}</Row>}
         </dl>
         {!contact.phone && !contact.shop_number && (
-          <p className="mt-2 text-[12.5px] text-ink-mute">بيانات ناقصة — أكملها من «تعديل».</p>
+          <p className="mt-2 text-[12.5px] text-ink-mute">بيانات ناقصة. أكملها من «تعديل».</p>
         )}
         {notes && (
           <p className="mt-3 whitespace-pre-line rounded-lg bg-canvas-sunken/70 px-3 py-2 text-[12.5px] leading-relaxed text-ink-mute">

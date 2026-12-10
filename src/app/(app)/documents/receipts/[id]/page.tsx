@@ -145,7 +145,7 @@ export default function EditReceiptPage() {
       }))
       .filter((l) => l.description || l.amount > 0);
     if (normalizedLines.some((l) => !Number.isFinite(l.amount) || l.amount < 0)) {
-      toast.error('مبلغ غير صالح في أحد البنود — أدخل رقماً موجباً بثلاث خانات عشرية على الأكثر.');
+      toast.error('مبلغ غير صالح في أحد البنود. أدخل رقماً موجباً بثلاث خانات عشرية على الأكثر.');
       return;
     }
     if (normalizedLines.reduce((s, l) => s + l.amount, 0) <= 0) {

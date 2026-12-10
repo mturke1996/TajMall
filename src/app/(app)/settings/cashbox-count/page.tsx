@@ -118,7 +118,7 @@ export default function CashboxCountPage() {
     const freshBook = new Map((fresh.data ?? []).map((b) => [b.id, Number(b.balance) || 0]));
     const changed = entered.filter((r) => Math.abs((freshBook.get(r.row.id) ?? r.book) - r.book) >= 0.0005);
     if (changed.length > 0) {
-      toast.error('تغيّر رصيد خزينة أثناء العدّ — راجع الفروقات المحدّثة ثم اعتمد مرة أخرى.');
+      toast.error('تغيّر رصيد خزينة أثناء العدّ. راجع الفروقات المحدّثة ثم اعتمد مرة أخرى.');
       return;
     }
     const ok = await confirm({
@@ -153,7 +153,7 @@ export default function CashboxCountPage() {
       setPinValue('');
       setCounts({});
       if (res.adjusted === 0) {
-        toast.success('الجرد محفوظ — الأرصدة كانت مطابقة');
+        toast.success('الجرد محفوظ، والأرصدة كانت مطابقة');
       } else {
         toast.success(`تم ترحيل تسوية ${res.adjusted} خزينة`);
       }
@@ -202,7 +202,7 @@ export default function CashboxCountPage() {
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning-ink" />
           <p>
             الفائض يُسجَّل إيراداً (فائض جرد)، والعجز مصروفاً (عجز جرد). لا يُغيَّر رصيد
-            الافتتاح — التسوية قيد يومية يمكن عكسه لاحقاً من دفتر القيود.
+            الافتتاح. التسوية قيد يومية يمكن عكسه لاحقاً من دفتر القيود.
           </p>
         </div>
 
@@ -214,7 +214,7 @@ export default function CashboxCountPage() {
             </h2>
           </div>
           <p className="text-[12.5px] text-ink-mute">
-            رقم من 4 إلى 8 أرقام. احفظه بعيداً عن الشاشة — مطلوب عند كل اعتماد جرد.
+            رقم من 4 إلى 8 أرقام. احفظه بعيداً عن الشاشة، فهو مطلوب عند كل اعتماد جرد.
           </p>
           <div className="grid gap-3 sm:grid-cols-3">
             {pinSet ? (

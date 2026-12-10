@@ -217,7 +217,7 @@ export function SetRentMonthStatusDialog({
     if (!ok) return;
     try {
       await setStatus.mutateAsync({ tenantId, months: [...selected].sort(), paid: false });
-      toast.success(`${formatMonthsLabelAr([...selected].sort())} — أُلغي الربط وعاد غير مسدد`);
+      toast.success(`${formatMonthsLabelAr([...selected].sort())}: أُلغي الربط وعاد غير مسدد`);
       onOpenChange(false);
     } catch (err) {
       toast.error(friendlyError(err, 'تعذّر التحديث'));
@@ -236,7 +236,7 @@ export function SetRentMonthStatusDialog({
         <DialogHeader className="px-5 pt-5 pb-3 pe-12 border-b border-border text-start">
           <DialogTitle>ربط أشهر بدفعة مسجّلة</DialogTitle>
           <DialogDescription className="text-[13px] leading-relaxed">
-            {tenantName} — لدفعة إيجار سُجّلت دون أشهر أو بقي منها جزء غير مربوط. لا يُنشئ قيداً جديداً؛ يحدّث
+            {tenantName}: لدفعة إيجار سُجّلت دون أشهر أو بقي منها جزء غير مربوط. لا يُنشئ قيداً جديداً؛ يحدّث
             التقويم والمطالبات فقط.
           </DialogDescription>
         </DialogHeader>

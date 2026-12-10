@@ -49,7 +49,7 @@ export function TenantPortalLinkCard({
 
   function handleSendWhatsApp() {
     if (!link || !phone) return;
-    const message = `السيد/ة ${contactName}،\n\nهذا رابطك الخاص لمتابعة ذمم الإيجار وسجل السداد لدى تاج مول:\n${link}\n\nالرابط خاص بك فقط — لا تشاركه مع أحد.`;
+    const message = `السيد/ة ${contactName}،\n\nهذا رابطك الخاص لمتابعة ذمم الإيجار وسجل السداد لدى تاج مول:\n${link}\n\nالرابط خاص بك فقط. لا تشاركه مع أحد.`;
     const wa = buildWhatsAppLink(phone, message);
     if (wa) window.open(wa, '_blank', 'noopener,noreferrer');
   }

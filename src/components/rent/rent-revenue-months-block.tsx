@@ -118,10 +118,10 @@ export function RentRevenueMonthsBlock({
         hints.set(key, { disabledReason: 'لا يوجد سعر إيجار لهذا الشهر' });
       } else if (b.remaining <= 0) {
         hints.set(key, {
-          disabledReason: status === 'paid' ? 'مُسدَّد بالكامل' : 'مسجَّل مسدداً في المطالبة بينما الربط ناقص — راجع المطالبة',
+          disabledReason: status === 'paid' ? 'مُسدَّد بالكامل' : 'مسجَّل مسدداً في المطالبة بينما الربط ناقص. راجع المطالبة.',
         });
       } else if (status === 'paid') {
-        hints.set(key, { disabledReason: 'يظهر مسدداً بينما المطالبة تُظهر متبقياً — راجع المطالبة قبل التحصيل' });
+        hints.set(key, { disabledReason: 'يظهر مسدداً بينما المطالبة تُظهر متبقياً. راجع المطالبة قبل التحصيل.' });
       } else if (b.paid > 0) {
         hints.set(key, {
           progress: `${formatMoney(b.paid, '')} من ${formatMoney(b.amount, '')}`,

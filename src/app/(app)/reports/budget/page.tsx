@@ -267,7 +267,7 @@ export default function BudgetPage() {
       <PageHeader
         eyebrow="المحاسبة والتقارير"
         title="الموازنة مقابل الفعلي"
-        description="مقارنة الأرقام المخطَّطة بالفعلي لكل بند — تحرير الموازنة الشهرية متاح للمالك ومدير النظام والمحاسب"
+        description="مقارنة الأرقام المخطَّطة بالفعلي لكل بند. تحرير الموازنة الشهرية متاح للمالك ومدير النظام والمحاسب."
         actions={
           <ExportCsvButton
             fileName={`الموازنة-${year}-${periodType === 'MONTH' ? month : 'سنوي'}`}

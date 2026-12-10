@@ -312,7 +312,7 @@ function JournalsPageInner() {
                   <JournalPDF
                     entries={pdfEntries}
                     // the PDF holds exactly the entries listed on the screen under its filters
-                    periodLabel={`القيود المعروضة حسب التصفية — ${arabicCount(filteredEntries.length, ['قيد واحد', 'قيدان', 'قيود', 'قيداً'])}`}
+                    periodLabel={`القيود المعروضة حسب التصفية (${arabicCount(filteredEntries.length, ['قيد واحد', 'قيدان', 'قيود', 'قيداً'])})`}
                   />
                 );
               }}

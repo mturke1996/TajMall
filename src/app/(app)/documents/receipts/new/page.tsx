@@ -114,7 +114,7 @@ export default function NewReceiptPage() {
       }))
       .filter((l) => l.description || l.amount > 0);
     if (normalizedLines.some((l) => !Number.isFinite(l.amount) || l.amount < 0)) {
-      toast.error('مبلغ غير صالح في أحد البنود — أدخل رقماً موجباً بثلاث خانات عشرية على الأكثر.');
+      toast.error('مبلغ غير صالح في أحد البنود. أدخل رقماً موجباً بثلاث خانات عشرية على الأكثر.');
       return;
     }
     if (normalizedLines.reduce((s, l) => s + l.amount, 0) <= 0) {
@@ -146,7 +146,7 @@ export default function NewReceiptPage() {
       <PageHeader
         eyebrow="مركز الوثائق"
         title="إيصال قبض جديد"
-        description="معاينة PDF مباشرة — ثم الحفظ"
+        description="معاينة PDF مباشرة ثم الحفظ"
         actions={
           <>
             <Button variant="outline" size="sm" asChild>

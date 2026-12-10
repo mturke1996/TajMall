@@ -64,7 +64,7 @@ function CorrespondenceListContent() {
       <PageHeader
         eyebrow="مركز الوثائق"
         title={title}
-        description="إنشاء وتعديل وحذف الخطابات — وتصدير PDF"
+        description="إنشاء وتعديل وحذف الخطابات وتصدير PDF"
         actions={
           <>
             <Button variant="outline" size="sm" asChild className="touch-manipulation">

@@ -266,7 +266,7 @@ export default function CashboxLedgerPage() {
                     )}
                   >
                     {formatMoney(reconcileDiff, currency)}
-                    {Math.abs(reconcileDiff) < 0.0005 ? ' — متطابق' : ''}
+                    {Math.abs(reconcileDiff) < 0.0005 ? ' (متطابق)' : ''}
                   </p>
                 </div>
               )}

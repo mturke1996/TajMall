@@ -232,7 +232,7 @@ export function SetRentPriceScheduleDialog({
     if (!ok) return;
     try {
       await saveBands.mutateAsync({ tenantId, bands: [] });
-      toast.success('أُزيل جدول الأسعار — يُستخدم الإيجار الشهري الافتراضي');
+      toast.success('أُزيل جدول الأسعار، ويُستخدم الإيجار الشهري الافتراضي');
       onOpenChange(false);
     } catch (e) {
       toast.error(friendlyError(e, 'تعذّر المسح'));

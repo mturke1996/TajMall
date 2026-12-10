@@ -106,7 +106,7 @@ export function buildPeriodReview(input: PeriodReviewInput): ReviewCheck[] {
     title: 'معاملات بلا بيان',
     status: noDescription.length ? 'warn' : 'ok',
     detail: noDescription.length
-      ? `${txCount(noDescription.length)}: ${numbers(noDescription)} — البيان يظهر في الكشوف والإيصالات.`
+      ? `${txCount(noDescription.length)}: ${numbers(noDescription)}. البيان يظهر في الكشوف والإيصالات.`
       : 'كل المعاملات لها بيان.',
     href: noDescription[0] ? `/transactions?highlight=${noDescription[0].id}` : undefined,
   });
@@ -119,7 +119,7 @@ export function buildPeriodReview(input: PeriodReviewInput): ReviewCheck[] {
     title: 'صكوك وحوالات بلا رقم',
     status: noReference.length ? 'warn' : 'ok',
     detail: noReference.length
-      ? `${txCount(noReference.length)}: ${numbers(noReference)} — رقم الصك أو الحوالة يلزم لمطابقة كشف المصرف.`
+      ? `${txCount(noReference.length)}: ${numbers(noReference)}. رقم الصك أو الحوالة يلزم لمطابقة كشف المصرف.`
       : 'كل الصكوك والحوالات لها رقم.',
     href: noReference[0] ? `/transactions?highlight=${noReference[0].id}` : undefined,
   });
@@ -131,7 +131,7 @@ export function buildPeriodReview(input: PeriodReviewInput): ReviewCheck[] {
     title: 'مصروفات بلا جهة',
     status: noParty.length ? 'warn' : 'ok',
     detail: noParty.length
-      ? `${txCount(noParty.length)} بمجموع ${moneyPlain(noPartyTotal)} د.ل — اربطها بالمورد أو الموظف حتى تظهر في تقارير الإنفاق.`
+      ? `${txCount(noParty.length)} بمجموع ${moneyPlain(noPartyTotal)} د.ل. اربطها بالمورد أو الموظف حتى تظهر في تقارير الإنفاق.`
       : 'كل المصروفات مربوطة بجهة.',
     href: noParty[0] ? `/expenses?highlight=${noParty[0].id}` : undefined,
   });
@@ -151,7 +151,7 @@ export function buildPeriodReview(input: PeriodReviewInput): ReviewCheck[] {
       ? `${arabicCount(duplicates.length, ['مجموعة واحدة', 'مجموعتان', 'مجموعات', 'مجموعة'])} من معاملات متطابقة في اليوم والمبلغ والبند والجهة: ${duplicates
           .slice(0, 3)
           .map((g) => numbers(g))
-          .join(' · ')} — تأكد أنها ليست الدفعة نفسها مرتين.`
+          .join(' · ')}. تأكد أنها ليست الدفعة نفسها مرتين.`
       : 'لا معاملات متطابقة في اليوم نفسه.',
     href: duplicates[0]?.[1] ? `/transactions?highlight=${duplicates[0][1].id}` : undefined,
   });
@@ -162,7 +162,7 @@ export function buildPeriodReview(input: PeriodReviewInput): ReviewCheck[] {
     title: 'تحصيلات إيجار غير مربوطة بأشهر',
     status: input.unlinkedReceipts.length ? 'warn' : 'ok',
     detail: input.unlinkedReceipts.length
-      ? `${arabicCount(input.unlinkedReceipts.length, ['تحصيل واحد', 'تحصيلان', 'تحصيلات', 'تحصيلاً'])} بمبلغ ${moneyPlain(unlinkedTotal)} د.ل لم يُنسب إلى شهر — يبقى المستأجر مطالَباً به حتى يُربط.`
+      ? `${arabicCount(input.unlinkedReceipts.length, ['تحصيل واحد', 'تحصيلان', 'تحصيلات', 'تحصيلاً'])} بمبلغ ${moneyPlain(unlinkedTotal)} د.ل لم يُنسب إلى شهر، ويبقى المستأجر مطالَباً به حتى يُربط.`
       : 'كل تحصيلات الإيجار مربوطة بأشهرها.',
     href: input.unlinkedReceipts[0] ? `/transactions?highlight=${input.unlinkedReceipts[0].transactionId}` : undefined,
   });
@@ -174,7 +174,7 @@ export function buildPeriodReview(input: PeriodReviewInput): ReviewCheck[] {
       key: 'rent-no-journal',
       title: 'تحصيلات إيجار بلا قيد يومية',
       status: 'warn',
-      detail: `${arabicCount(withoutJournal.length, ['تحصيل واحد', 'تحصيلان', 'تحصيلات', 'تحصيلاً'])} بمبلغ ${moneyPlain(total)} د.ل بلا قيد يومية — لا يمكن ربطه بشهر ولا يظهر في الدفاتر حتى يُنشأ قيده.`,
+      detail: `${arabicCount(withoutJournal.length, ['تحصيل واحد', 'تحصيلان', 'تحصيلات', 'تحصيلاً'])} بمبلغ ${moneyPlain(total)} د.ل بلا قيد يومية، فلا يمكن ربطه بشهر ولا يظهر في الدفاتر حتى يُنشأ قيده.`,
       href: `/transactions?highlight=${withoutJournal[0].transactionId}`,
     });
   }
@@ -184,7 +184,7 @@ export function buildPeriodReview(input: PeriodReviewInput): ReviewCheck[] {
     title: 'قيود يومية مسودة',
     status: input.draftJournalCount ? 'warn' : 'ok',
     detail: input.draftJournalCount
-      ? `${arabicCount(input.draftJournalCount, ['قيد واحد', 'قيدان', 'قيود', 'قيداً'])} لم يُرحَّل — رحّله أو احذفه قبل الإقفال.`
+      ? `${arabicCount(input.draftJournalCount, ['قيد واحد', 'قيدان', 'قيود', 'قيداً'])} لم يُرحَّل. رحّله أو احذفه قبل الإقفال.`
       : 'لا قيود مسودة.',
     href: input.draftJournalCount ? '/journals' : undefined,
   });
@@ -205,7 +205,7 @@ export function buildPeriodReview(input: PeriodReviewInput): ReviewCheck[] {
     status: input.cashboxCountRuns ? 'ok' : 'warn',
     detail: input.cashboxCountRuns
       ? `سُجّل ${arabicCount(input.cashboxCountRuns, ['جرد واحد', 'جردان', 'عمليات جرد', 'عملية جرد'])} في الفترة.`
-      : 'لم يُسجَّل جرد للخزائن في هذه الفترة — عُدّ النقد وطابقه مع الدفتر قبل الإقفال.',
+      : 'لم يُسجَّل جرد للخزائن في هذه الفترة. عُدّ النقد وطابقه مع الدفتر قبل الإقفال.',
     href: input.cashboxCountRuns ? undefined : '/settings/cashbox-count',
   });
 

@@ -206,7 +206,7 @@ export function TrialBalanceDesktopTable({
               className={`py-3 pe-2 text-end font-mono font-bold ${isBalanced ? 'text-success-ink' : 'text-danger-ink'}`}
               colSpan={2}
             >
-              {isBalanced ? 'متوازن ✓' : `غير متوازن — فارق ${formatMoney(difference, 'LYD')}`}
+              {isBalanced ? 'متوازن' : `غير متوازن: فارق ${formatMoney(difference, 'LYD')}`}
             </td>
           </tr>
         </tbody>

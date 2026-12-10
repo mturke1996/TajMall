@@ -72,15 +72,15 @@ export function formatPeriodJournalExportNames(
   const lineCount = model?.lines.length ?? 0;
   const entryCount = model?.sourceEntryCount ?? 0;
   const balanceNote =
-    model?.balanced === false ? ' (يتطلب مراجعة — غير متوازن)' : '';
+    model?.balanced === false ? ' (غير متوازن، يتطلب مراجعة)' : '';
   const scopeLine = model?.categoryFilter
     ? `كشف بند ${model.categoryFilter.name_ar} (${model.categoryFilter.code}): النقدي بجدول مدين/دائن للمجموع، وكل مصرف في ورقة مستقلة.`
     : typeGroup?.mode === 'group'
       ? `تجميع بنود الفترة: جميع الإيرادات معاً وجميع المصاريف معاً مع أطراف الخزينة، مبني على ${entryCount} قيد مصدر.`
       : typeGroup?.accountType
-        ? `مجموع ${typeGroup.name_ar} فقط — قيد مزدوج (مدين/دائن البند + الطرف المقابل) بلا تفصيل · ${periodLabel}.`
+        ? `مجموع ${typeGroup.name_ar} فقط: قيد مزدوج (مدين/دائن البند + الطرف المقابل) بلا تفصيل · ${periodLabel}.`
         : lineCount > 0
-          ? `تقرير شامل: ${lineCount} بنداً — مجاميع ثم مجموع كل بند (مدين البند + دائن الخزينة) بدون تفصيل القيود، مبني على ${entryCount} قيد مصدر.`
+          ? `تقرير شامل: ${lineCount} بنداً، بمجاميع ثم مجموع كل بند (مدين البند + دائن الخزينة) بدون تفصيل القيود، مبني على ${entryCount} قيد مصدر.`
           : 'لا توجد حركة محاسبية في هذه الفترة.';
 
   const shareText = [
@@ -1757,7 +1757,7 @@ export function buildPeriodJournalEntryModel(input: {
     startDate,
     endDate,
     title: `قيد الفترة الشامل — ${periodLabel}`,
-    description: `كل البنود التي تحركت خلال ${periodLabel} — كل بند بمبالغه المدينة والدائنة الحقيقية`,
+    description: `كل البنود التي تحركت خلال ${periodLabel}: كل بند بمبالغه المدينة والدائنة الحقيقية`,
     statusFilter: input.statusFilter ?? 'POSTED',
     categoryFilter: null,
     sourceEntryCount: input.entries.length,
@@ -2035,7 +2035,7 @@ export function applyPeriodJournalCategoryFilter(
       categoryFilter: null,
       typeGroupFilter: null,
       title: `قيد الفترة الشامل — ${model.periodLabel}`,
-      description: `كل البنود خلال ${model.periodLabel} — مجاميع ثم مجموع كل بند`,
+      description: `كل البنود خلال ${model.periodLabel}: مجاميع ثم مجموع كل بند`,
       lines,
       vouchers: [],
     };
@@ -2164,7 +2164,7 @@ export function applyPeriodJournalCategoryFilter(
       sourceEntryCount: journalIds.size,
       sourceLineCount: withLabels.reduce((s, l) => s + l.movements.length, 0),
       title: `كشف ${meta.name_ar}`,
-      description: `مجموع ${meta.name_ar} فقط بلا تفصيل — مدين واضح، والنقدي/كل مصرف دائن بورقة · ${model.periodLabel}`,
+      description: `مجموع ${meta.name_ar} فقط بلا تفصيل: مدين واضح، والنقدي/كل مصرف دائن بورقة · ${model.periodLabel}`,
     };
   }
 
@@ -2266,7 +2266,7 @@ export function applyPeriodJournalCategoryFilter(
       ? `كشف بند — ${categoryFilter.name_ar}`
       : model.title,
     description: categoryFilter
-      ? `إيراد محصّل حسب الخزينة/المصرف — «${categoryFilter.name_ar}» · ${model.periodLabel}`
+      ? `إيراد محصّل حسب الخزينة/المصرف: «${categoryFilter.name_ar}» · ${model.periodLabel}`
       : model.description,
   };
 }
@@ -2529,7 +2529,7 @@ async function fetchAllPeriodJournalLinesPaged(input: {
       }
       if (offsetUnsupported) {
         throw new Error(
-          'توقف ترقيم بنود الفترة قبل الاكتمال — أعد تحميل الصفحة، وإن تكرر أبلغ مسؤول النظام.',
+          'توقف ترقيم بنود الفترة قبل الاكتمال. أعد تحميل الصفحة، وإن تكرر أبلغ مسؤول النظام.',
         );
       }
       throw error;
@@ -3006,7 +3006,7 @@ async function fetchPeriodJournalByCategoryAccrualPath(input: {
   /** Fallback: دفتر الأستاذ للبند ثم توسيع القيود بالكامل */
   if (status !== 'POSTED' && status !== 'ALL') {
     throw new Error(
-      'هذا الخيار غير متاح حالياً — اختر «قيود مرحّلة فقط» أو أبلغ مسؤول النظام.',
+      'هذا الخيار غير متاح حالياً. اختر «قيود مرحّلة فقط» أو أبلغ مسؤول النظام.',
     );
   }
 
@@ -3026,7 +3026,7 @@ async function fetchPeriodJournalByCategoryAccrualPath(input: {
       glMsg.includes('schema cache') ||
       glError.code === 'PGRST202';
     if (!glMissing) throw glError;
-    throw new Error('تعذّر جلب بنود البند — دوال التقارير غير متاحة');
+    throw new Error('تعذّر جلب بنود البند: دوال التقارير غير متاحة');
   }
 
   const glLines =
@@ -3113,7 +3113,7 @@ async function fetchAllPeriodJournalEntriesPaged(input: {
       }
       if (offsetUnsupported) {
         throw new Error(
-          'توقف ترقيم القيود قبل الاكتمال — أعد المحاولة، وإن تكرر أبلغ مسؤول النظام.',
+          'توقف ترقيم القيود قبل الاكتمال. أعد المحاولة، وإن تكرر أبلغ مسؤول النظام.',
         );
       }
       throw error;

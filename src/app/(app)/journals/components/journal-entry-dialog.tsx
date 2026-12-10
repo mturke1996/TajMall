@@ -417,7 +417,7 @@ export function JournalEntryDialog({
         template.requires_total_amount && !(total > 0)
           ? 'أدخل المبلغ الإجمالي للقالب أولاً'
           : missing.length > 0
-            ? `بنود ناقصة في دليل الحسابات: ${missing.join('، ')} — أضفها من «البنود المحاسبية»`
+            ? `بنود ناقصة في دليل الحسابات: ${missing.join('، ')}. أضفها من «البنود المحاسبية».`
             : 'تعذّر تطبيق القالب',
       );
       return;
@@ -453,7 +453,7 @@ export function JournalEntryDialog({
       return;
     }
     if (badAmounts > 0) {
-      toast.error('مبلغ غير صالح في أحد البنود — أدخل رقماً موجباً بثلاث خانات عشرية على الأكثر.');
+      toast.error('مبلغ غير صالح في أحد البنود. أدخل رقماً موجباً بثلاث خانات عشرية على الأكثر.');
       return;
     }
     if (linesWithoutAccount > 0) {
@@ -468,7 +468,7 @@ export function JournalEntryDialog({
     }
 
     if (!isBalanced) {
-      toast.error('القيد غير متوازن — يجب تساوي المدين والدائن');
+      toast.error('القيد غير متوازن. يجب تساوي المدين والدائن.');
       return;
     }
 
@@ -915,9 +915,9 @@ export function JournalEntryDialog({
               )}
               <span className="font-medium text-xs">
                 {isBalanced
-                  ? 'القيد متوازن ✓'
+                  ? 'القيد متوازن'
                   : linesWithoutAccount > 0
-                    ? 'بند فيه مبلغ بلا حساب — لن يُحفظ'
+                    ? 'بند فيه مبلغ بلا حساب، ولن يُحفظ'
                     : badAmounts > 0
                       ? 'مبلغ غير صالح في أحد البنود'
                       : 'غير متوازن'}

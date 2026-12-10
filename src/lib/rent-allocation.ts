@@ -185,12 +185,12 @@ export function describeRentIssue(issue: RentAllocationIssue, monthLabel: (m: st
     case 'no_amount':
       return 'أدخل مبلغ الدفعة.';
     case 'no_price':
-      return `لا يوجد سعر إيجار لـ ${monthLabel(issue.month)} — حدّد الإيجار الشهري أو جدول الأسعار أولاً.`;
+      return `لا يوجد سعر إيجار لـ ${monthLabel(issue.month)}. حدّد الإيجار الشهري أو جدول الأسعار أولاً.`;
     case 'already_paid':
-      return `${monthLabel(issue.month)} مُسدَّد بالكامل — أزله من التحديد حتى لا يبقى المبلغ بلا شهر.`;
+      return `${monthLabel(issue.month)} مُسدَّد بالكامل. أزله من التحديد حتى لا يبقى المبلغ بلا شهر.`;
     case 'does_not_reach':
-      return `المبلغ يُصرف كله على ما قبل ${monthLabel(issue.month)} ولا يصل إليه — أزله، أو اجعل المبلغ أكثر من ${fmt(issue.needsMoreThan)}.`;
+      return `المبلغ يُصرف كله على ما قبل ${monthLabel(issue.month)} ولا يصل إليه. أزله، أو اجعل المبلغ أكثر من ${fmt(issue.needsMoreThan)}.`;
     case 'overpaid':
-      return `المبلغ يزيد على المستحق بـ ${fmt(issue.leftover)} سيُسجَّل بلا شهر — أضف الشهر التالي أو خفّض المبلغ.`;
+      return `المبلغ يزيد على المستحق بـ ${fmt(issue.leftover)} سيُسجَّل بلا شهر. أضف الشهر التالي أو خفّض المبلغ.`;
   }
 }

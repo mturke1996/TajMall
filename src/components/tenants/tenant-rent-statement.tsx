@@ -181,7 +181,7 @@ export function TenantRentStatement({
             {Math.abs(rec.difference) > 0.0005 && (
               <RecLine
                 label="فرق في ربط الدفعات بالأشهر"
-                hint="دفعة رُبطت بأكثر من مبلغها أو بشهر استُبعد لاحقاً — راجع ربط الإيصالات في تقويم الإيجار."
+                hint="دفعة رُبطت بأكثر من مبلغها أو بشهر استُبعد لاحقاً. راجع ربط الإيصالات في تقويم الإيجار."
                 value={rec.difference}
                 tone="warning"
               />

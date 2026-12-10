@@ -145,7 +145,7 @@ export function MallRentCollectionSection() {
                 {gap && (
                   <p className="flex items-start gap-1.5">
                     <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-                    إيجار العقود لهذه الفترة نحو {formatMoney(theoretical, 'LYD')}، والمطالبات المسجّلة أقل منه — قد تكون
+                    إيجار العقود لهذه الفترة نحو {formatMoney(theoretical, 'LYD')}، والمطالبات المسجّلة أقل منه. قد تكون
                     هناك أشهر لم تُولَّد مطالبتها بعد.
                   </p>
                 )}

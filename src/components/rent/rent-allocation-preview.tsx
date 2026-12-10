@@ -86,7 +86,7 @@ export function RentAllocationPreview({
         <p className="flex items-start gap-1.5 border-t border-border px-3 py-2 text-[12px] text-info-ink">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
           <span>
-            {repriced.map((b) => `${formatMonthLabelAr(b.month)} ${money(b.repricedFrom!)} ← ${money(b.amount)}`).join('، ')} — يُحدَّث
+            {repriced.map((b) => `${formatMonthLabelAr(b.month)} ${money(b.repricedFrom!)} ← ${money(b.amount)}`).join('، ')}. يُحدَّث
             السعر حسب جدول الأسعار عند التسجيل.
           </span>
         </p>

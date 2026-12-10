@@ -56,7 +56,7 @@ export async function POST(req: Request) {
     const callerRole = normalizeRole(callerProfile?.role);
     if (!can(callerRole, 'org.users')) {
       return NextResponse.json(
-        { error: 'غير مصرّح — تحتاج صلاحية إدارة المستخدمين (owner أو admin)' },
+        { error: 'غير مصرّح: تحتاج صلاحية إدارة المستخدمين (owner أو admin)' },
         { status: 403 },
       );
     }
@@ -84,7 +84,7 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           error:
-            'مفتاح الخدمة (SUPABASE_SECRET_KEY) غير مضبوط — لا يمكن إرسال الدعوة من الخادم.',
+            'مفتاح الخدمة (SUPABASE_SECRET_KEY) غير مضبوط. لا يمكن إرسال الدعوة من الخادم.',
         },
         { status: 503 },
       );
@@ -121,7 +121,7 @@ export async function POST(req: Request) {
       const msg = /already|registered|exists/i.test(raw)
         ? 'هذا البريد مسجّل مسبقاً'
         : /weak|password/i.test(raw)
-          ? 'كلمة المرور مرفوضة — اختر كلمة أقوى'
+          ? 'كلمة المرور مرفوضة. اختر كلمة أقوى.'
           : 'تعذّر إرسال الدعوة';
       return NextResponse.json({ error: msg }, { status: 400 });
     }
@@ -145,7 +145,7 @@ export async function POST(req: Request) {
         return NextResponse.json(
           {
             error:
-              'تعذّر تعيين الدور والاسم بعد إنشاء الحساب — أُلغي الحساب. أعد المحاولة.',
+              'تعذّر تعيين الدور والاسم بعد إنشاء الحساب، فأُلغي الحساب. أعد المحاولة.',
           },
           { status: 500 },
         );
